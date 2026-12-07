@@ -90,7 +90,7 @@ function Filter({
         </button>
       </div>
       <div className="weight">
-        <label htmlFor={'weight-' + j}>Weight</label>
+        {!walk && <label htmlFor={'weight-' + j}>Weight</label>}
         <input
           id={'weight-' + j}
           aria-label={names[j] + ' weight'}

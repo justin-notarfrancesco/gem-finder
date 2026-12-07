@@ -381,13 +381,6 @@ input[type='range']:disabled {
 .walk-minimum {
   grid-column: 1 / -1;
 }
-.walk-filter .weight label {
-  position: static;
-  clip-path: none;
-  width: auto;
-  height: auto;
-  overflow: visible;
-}
 .walk-minimum {
   background: #f2f7f5;
   border-radius: 10px;
