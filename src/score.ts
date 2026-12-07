@@ -1,4 +1,9 @@
-export type Preference = { on: boolean; weight: number; required: boolean }
+export type Preference = {
+  on: boolean
+  weight: number
+  required: boolean
+  walkMinimum?: number
+}
 export const names = [
   'Trader Joe’s',
   'Target',
@@ -10,10 +15,22 @@ export const names = [
 export const layerCount = names.length
 export const walkabilityLayer = 5
 export const epaMinimum = 10.51
-// Compare in the same float32 precision as the precomputed layer scores.
-export const minimumScores = names.map((_, j) =>
-  j === walkabilityLayer ? Math.fround((epaMinimum - 1) / 19) : 0.5,
-)
+const defaultWalkThreshold = Math.fround((epaMinimum - 1) / 19)
+// Match the one-decimal score shown when walkability is the only weighted layer.
+export function walkPoints(value: number) {
+  return Math.round(Math.fround(value * 100) * 10) / 10
+}
+export function walkCutoff(p: Preference) {
+  return p.required ? (p.walkMinimum ?? walkPoints(defaultWalkThreshold)) : 0
+}
+export function belowMinimum(value: number, j: number, p: Preference) {
+  if (!p.on || !p.required) return false
+  if (j !== walkabilityLayer) return value < 0.5
+  // Checking Must have alone preserves the original exact EPA preset.
+  return p.walkMinimum === undefined
+    ? value < defaultWalkThreshold
+    : walkPoints(value) < p.walkMinimum
+}
 export const defaults = (): Preference[] =>
   names.map(() => ({ on: true, weight: 3, required: false }))
 export type Result = {
@@ -26,7 +43,6 @@ export function calculate(values: Float32Array, prefs: Preference[]): Result {
   const n = values.length / layerCount,
     scores = new Float32Array(n)
   const weights = prefs.map((p) => (p.on ? p.weight : 0))
-  const required = prefs.map((p) => p.on && p.required)
   const total = weights.reduce((a, b) => a + b, 0)
   const top: number[] = []
   scores.fill(-1)
@@ -36,7 +52,7 @@ export function calculate(values: Float32Array, prefs: Preference[]): Result {
       let sum = 0
       for (let j = 0; j < layerCount; j++) {
         const value = values[layerCount * i + j]
-        if (required[j] && value < minimumScores[j]) continue outer
+        if (belowMinimum(value, j, prefs[j])) continue outer
         sum += weights[j] * value
       }
       scores[i] = (100 * sum) / total

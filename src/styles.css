@@ -371,6 +371,67 @@ input[type='range']:disabled {
 .must:hover span {
   border-color: var(--accent);
 }
+.walk-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+}
+.walk-filter > .row,
+.walk-minimum {
+  grid-column: 1 / -1;
+}
+.walk-filter .weight label {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+.walk-minimum {
+  background: #f2f7f5;
+  border-radius: 10px;
+  padding: 11px 12px 12px;
+  margin-top: 3px;
+  font-size: 0.85rem;
+  font-weight: 620;
+}
+.walk-minimum output {
+  color: #00684f;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.walk-minimum input[type='range'] {
+  height: 32px;
+  margin: 2px 0;
+}
+.walk-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.walk-presets button {
+  min-height: 30px;
+  background: #fff;
+  border: 1px solid #d6e4df;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  color: #355b51;
+}
+.walk-presets button:hover:enabled {
+  border-color: var(--accent);
+}
+.walk-presets button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.off .walk-minimum {
+  opacity: 0.5;
+}
+.off .walk-minimum :disabled {
+  cursor: default;
+}
 footer {
   flex-shrink: 0;
   height: clamp(54px, 7vh, 74px);
@@ -676,6 +737,18 @@ li svg {
 .scoreline b {
   font-size: 1.5rem;
   letter-spacing: -0.04em;
+}
+.walk-score {
+  font-size: 0.9rem;
+  margin: -6px 0 8px;
+  padding: 0 14px 10px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.walk-score span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 .excluded,
 .miss {

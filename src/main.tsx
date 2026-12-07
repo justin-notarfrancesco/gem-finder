@@ -29,7 +29,9 @@ import {
   names,
   layerCount,
   epaMinimum,
-  minimumScores,
+  belowMinimum,
+  walkCutoff,
+  walkPoints,
   walkabilityLayer,
   rawText,
   contributions,
@@ -65,8 +67,13 @@ function Filter({
   p: Preference
   change: (v: Partial<Preference>) => void
 }) {
+  const walk = j === walkabilityLayer
+  const cutoff = walkCutoff(p)
+  function setMinimum(value: number) {
+    change({ required: value > 0, walkMinimum: value || undefined })
+  }
   return (
-    <div className={'filter ' + (p.on ? '' : 'off')}>
+    <div className={`filter${walk ? ' walk-filter' : ''}${p.on ? '' : ' off'}`}>
       <div className="row">
         <div className="layer-title" title={descriptions[j]}>
           <LayerIcon j={j} />
@@ -101,18 +108,14 @@ function Filter({
       <label
         className="must"
         title={
-          j === walkabilityLayer
-            ? `Only include hexes with an EPA index of at least ${epaMinimum} out of 20`
+          walk
+            ? 'Apply or pause the minimum walkability score'
             : 'Only include hexes at or above the regional 50th percentile'
         }
       >
         <input
           type="checkbox"
-          aria-label={
-            names[j] +
-            ' must have' +
-            (j === walkabilityLayer ? `, at least ${epaMinimum} out of 20` : '')
-          }
+          aria-label={names[j] + ' must have'}
           disabled={!p.on}
           checked={p.required}
           onChange={(e) => change({ required: e.target.checked })}
@@ -120,8 +123,44 @@ function Filter({
         <span>
           <Check size={13} strokeWidth={3} />
         </span>
-        Must have{j === walkabilityLayer && ` · EPA ≥ ${epaMinimum}/20`}
+        Must have
       </label>
+      {walk && (
+        <div className="walk-minimum">
+          <div className="row">
+            <label htmlFor="walk-minimum">Minimum walkability</label>
+            <output htmlFor="walk-minimum">
+              {cutoff ? `${cutoff} / 100` : 'Any'}
+            </output>
+          </div>
+          <input
+            id="walk-minimum"
+            type="range"
+            min={0}
+            max={100}
+            step={0.1}
+            value={cutoff}
+            aria-valuetext={
+              cutoff ? `At least ${cutoff} out of 100` : 'Any score'
+            }
+            disabled={!p.on}
+            style={{ '--pct': cutoff + '%' } as CSSProperties}
+            onChange={(e) => setMinimum(e.target.valueAsNumber)}
+          />
+          <div className="walk-presets">
+            {[0, 50, 60, 70, 80].map((value) => (
+              <button
+                key={value}
+                disabled={!p.on}
+                aria-pressed={value === cutoff}
+                onClick={() => setMinimum(value)}
+              >
+                {value ? `${value}+` : 'Any'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -140,6 +179,9 @@ function Detail({
 }) {
   const score = result.scores[i]
   const pts = contributions(g.values, i, prefs, result.total, score)
+  const walk = prefs[walkabilityLayer]
+  const k = i * layerCount + walkabilityLayer
+  const missesWalk = belowMinimum(g.values[k], walkabilityLayer, walk)
   return (
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
@@ -160,11 +202,24 @@ function Detail({
           <b>{score >= 0 ? score.toFixed(1) : '—'}</b> / 100
         </div>
       </div>
+      <div className={'row walk-score' + (missesWalk ? ' miss' : '')}>
+        <span>
+          <Footprints size={16} />
+          Walkability
+        </span>
+        <strong>
+          {g.raw[k] < 0
+            ? 'No data'
+            : `${walkPoints(g.values[k]).toFixed(1)} / 100`}
+        </strong>
+      </div>
       {score < 0 && (
         <p className="excluded">
           {!result.total
             ? 'No active weight.'
-            : 'Excluded by your must-have filters.'}
+            : missesWalk
+              ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+              : 'Excluded by your must-have filters.'}
         </p>
       )}
       <div className="breakdown">
@@ -190,11 +245,7 @@ function Detail({
             <span>{rawText(g.raw[i * layerCount + j], j)}</span>
             <span
               className={
-                p.on &&
-                p.required &&
-                g.values[i * layerCount + j] < minimumScores[j]
-                  ? 'miss'
-                  : ''
+                belowMinimum(g.values[i * layerCount + j], j, p) ? 'miss' : ''
               }
             >
               {g.values[i * layerCount + j].toFixed(3)}
@@ -259,13 +310,20 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           The Gem score is the weighted average of active layer scores
           multiplied by 100. Filtering leaves the layer scores unchanged.
         </p>
+        <h3>Minimum walkability</h3>
+        <p>
+          Weight controls how much walkability contributes to the Gem score. Set
+          a minimum to hide hexes below that walkability score. For example, 60+
+          keeps a score of 80.3 and hides 50.5. Select Any to clear the minimum.
+        </p>
         <h3>Must have</h3>
         <p>
-          Walkability requires an EPA index of at least {epaMinimum} out of 20,
-          the start of the above-average range. Other checked layers must rank
-          at or above the regional median. A filter stays active at weight zero.
-          Turning the layer off pauses its filter. Gray areas outside the grid
-          and filtered hexes are unscored.
+          Moving the minimum slider checks Must have automatically. Checking it
+          directly restores your last minimum or starts at the EPA threshold of{' '}
+          {epaMinimum} out of 20 (about 50.1 out of 100). Other checked layers
+          must rank at or above the regional median. A filter stays active at
+          weight zero. Turning the layer off pauses its filter. Gray areas
+          outside the grid and filtered hexes are unscored.
         </p>
         <h3>Coverage and sources</h3>
         <p>
@@ -445,7 +503,9 @@ function App({ g }: { g: Grid }) {
             </strong>
             <span>
               {result.total
-                ? 'Try removing a must-have filter.'
+                ? prefs[walkabilityLayer].on && prefs[walkabilityLayer].required
+                  ? 'Try lowering the walkability minimum.'
+                  : 'Try removing a must-have filter.'
                 : 'Turn on a layer and set its weight above zero.'}
             </span>
             <button className="link" onClick={() => setPrefs(defaults())}>

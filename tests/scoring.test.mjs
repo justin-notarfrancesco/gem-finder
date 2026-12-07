@@ -8,6 +8,8 @@ import {
   contributions,
   layerCount,
   rawText,
+  walkCutoff,
+  walkabilityLayer,
 } from '../src/score.ts'
 const data = (name) =>
   readFileSync(new URL('../public/data/' + name, import.meta.url))
@@ -200,5 +202,52 @@ test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
     assert.ok(i >= 0)
     assert.equal(only.scores[i].toFixed(1), expected)
     assert.equal(filtered.scores[i] >= 0, passes)
+  }
+})
+
+test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
+  const grid = data('grid.bin')
+  const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
+  const lookup = (lat, lon) =>
+    ids.indexOf(BigInt('0x' + latLngToCell(lat, lon, resolution)))
+  const columbus = lookup(39.983936, -82.98488)
+  const dublin = lookup(40.113304, -83.145775)
+  const p = defaults()
+  const walk = p[walkabilityLayer]
+  assert.equal(walkCutoff(walk), 0)
+  const before = calculate(values, p)
+  walk.required = true
+  assert.equal(walkCutoff(walk), 50.1)
+  assert.ok(calculate(values, p).scores[dublin] >= 0)
+  walk.walkMinimum = 60
+  const filtered = calculate(values, p)
+  assert.equal(filtered.scores[columbus], before.scores[columbus])
+  assert.equal(filtered.scores[dublin], -1)
+  const eligible = []
+  for (let i = 0; i < n; i++) {
+    const points = Math.fround(values[i * layerCount + walkabilityLayer] * 100)
+    if (Number(points.toFixed(1)) >= 60) eligible.push(i)
+  }
+  assert.equal(filtered.count, eligible.length)
+  eligible.sort((a, b) => before.scores[b] - before.scores[a])
+  assert.deepEqual(filtered.top, eligible.slice(0, 25))
+  walk.weight = 0
+  assert.equal(calculate(values, p).count, eligible.length)
+  walk.on = false
+  assert.equal(calculate(values, p).count, n)
+  walk.on = true
+  walk.required = false
+  assert.equal(walkCutoff(walk), 0)
+  assert.equal(calculate(values, p).count, n)
+  walk.required = true
+  assert.equal(walkCutoff(walk), 60)
+  for (const [i, score] of [
+    [columbus, 80.3],
+    [dublin, 50.5],
+  ]) {
+    walk.walkMinimum = score
+    assert.ok(calculate(values, p).scores[i] >= 0)
+    walk.walkMinimum = score + 0.1
+    assert.equal(calculate(values, p).scores[i], -1)
   }
 })
