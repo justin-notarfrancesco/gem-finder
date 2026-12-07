@@ -28,6 +28,9 @@ import {
   defaults,
   names,
   layerCount,
+  epaMinimum,
+  minimumScores,
+  walkabilityLayer,
   rawText,
   contributions,
   type Preference,
@@ -43,7 +46,7 @@ const descriptions = [
   'Libraries within 5 miles',
   'Coffee shops within 5 miles',
   'Elevation standard deviation in meters',
-  'EPA National Walkability Index, from 1 to 20. Higher is more walkable.',
+  'EPA National Walkability Index. A rating of 1 scores 0 and 20 scores 100.',
 ]
 function LayerIcon({ j }: { j: number }) {
   const Icon = icons[j]
@@ -97,11 +100,19 @@ function Filter({
       </div>
       <label
         className="must"
-        title="Only include hexes at or above the regional 50th percentile"
+        title={
+          j === walkabilityLayer
+            ? `Only include hexes with an EPA index of at least ${epaMinimum} out of 20`
+            : 'Only include hexes at or above the regional 50th percentile'
+        }
       >
         <input
           type="checkbox"
-          aria-label={names[j] + ' must have'}
+          aria-label={
+            names[j] +
+            ' must have' +
+            (j === walkabilityLayer ? `, at least ${epaMinimum} out of 20` : '')
+          }
           disabled={!p.on}
           checked={p.required}
           onChange={(e) => change({ required: e.target.checked })}
@@ -109,7 +120,7 @@ function Filter({
         <span>
           <Check size={13} strokeWidth={3} />
         </span>
-        Must have
+        Must have{j === walkabilityLayer && ` · EPA ≥ ${epaMinimum}/20`}
       </label>
     </div>
   )
@@ -170,12 +181,18 @@ function Detail({
             title={descriptions[j]}
           >
             <span>
-              {j === 4 ? 'Terrain' : j === 5 ? 'Walkability' : names[j]}
+              {j === 4
+                ? 'Terrain'
+                : j === walkabilityLayer
+                  ? 'Walkability'
+                  : names[j]}
             </span>
             <span>{rawText(g.raw[i * layerCount + j], j)}</span>
             <span
               className={
-                p.on && p.required && g.values[i * layerCount + j] < 0.5
+                p.on &&
+                p.required &&
+                g.values[i * layerCount + j] < minimumScores[j]
                   ? 'miss'
                   : ''
               }
@@ -218,14 +235,15 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Each of the {g.n.toLocaleString('en-US')} hexes has its center on US
           land observing Central or Eastern time. The place name is the nearest
           Census place by location point. The county contains the center and may
-          be across a state line from that place. Each score compares that hex
-          with the entire region, even when you filter the map.
+          be across a state line from that place.
         </p>
         <h3>Six layers, one score</h3>
         <p>
           Store distances are straight-line miles from the hex center. Libraries
           and coffee shops are counts within five miles. Terrain measures the
-          standard deviation of elevation in meters inside the hex.
+          standard deviation of elevation in meters inside the hex. These five
+          layers use regional percentiles. Closer stores, more amenities and
+          hillier terrain score higher. Ties share their average rank.
         </p>
         <p>
           The{' '}
@@ -234,20 +252,20 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           </a>{' '}
           (2021) rates areas from 1 to 20 using street connectivity, land use
           and access to transit. Each hex averages the overlapping Census block
-          groups by area. Higher values indicate more walkable surroundings.
+          groups by area. Walkability uses a fixed scale. We subtract 1 from the
+          EPA index and divide by 19, so 1 scores 0 and 20 scores 1.
         </p>
         <p>
-          Closer stores, more amenities, hillier terrain and greater walkability
-          earn higher percentiles. Ties share their average rank. The Gem score
-          is the weighted average of active layer scores multiplied by 100.
+          The Gem score is the weighted average of active layer scores
+          multiplied by 100. Filtering leaves the layer scores unchanged.
         </p>
         <h3>Must have</h3>
         <p>
-          A checked layer must rank at or above the regional median, even at
-          weight zero. For walkability, this compares your hex with all hexes in
-          the region, including rural areas. The cutoff can be well below 10 out
-          of 20 on the EPA scale. Turning the layer off also pauses its filter.
-          Gray areas outside the grid and filtered hexes are unscored.
+          Walkability requires an EPA index of at least {epaMinimum} out of 20,
+          the start of the above-average range. Other checked layers must rank
+          at or above the regional median. A filter stays active at weight zero.
+          Turning the layer off pauses its filter. Gray areas outside the grid
+          and filtered hexes are unscored.
         </p>
         <h3>Coverage and sources</h3>
         <p>

@@ -102,20 +102,22 @@ def test():
             "medianPercentile": round(med * 100, 2),
             "pass": bool(med >= limit if high else med <= limit),
         }
-    # Compare the actual EPA index. The regional median is low because every hex
-    # counts equally, including large rural areas with few residents.
+    # Check each metro core against the EPA cutoff and the fixed-scale conversion.
     rural = area("ND", ND) & (raw[:, 5] >= 1)
     rural_index = float(np.median(raw[rural, 5]))
     for city, point in METROS.items():
         core = within(*point, 5) & (raw[:, 5] >= 1)
         index = float(np.median(raw[core, 5]))
-        percentile = float(np.median(vals[core, 5]))
+        score = float(np.median(vals[core, 5]))
         results[city + " walkability"] = {
             "hexes": int(core.sum()),
             "medianEpaIndex": round(index, 2),
-            "medianPercentile": round(percentile * 100, 2),
+            "medianWalkabilityScore": round(score * 100, 2),
             "ruralNDMedianEpaIndex": round(rural_index, 2),
-            "pass": bool(percentile >= 0.9 and index > rural_index),
+            "pass": bool(
+                index >= 10.51 and index > rural_index
+                and abs(score - (index - 1) / 19) < 1e-6
+            ),
         }
     print(json.dumps(results, indent=2))
     (OUT / "acceptance.json").write_text(json.dumps(results, indent=2))

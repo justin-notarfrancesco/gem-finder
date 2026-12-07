@@ -8,6 +8,12 @@ export const names = [
   'EPA walkability',
 ]
 export const layerCount = names.length
+export const walkabilityLayer = 5
+export const epaMinimum = 10.51
+// Compare in the same float32 precision as the precomputed layer scores.
+export const minimumScores = names.map((_, j) =>
+  j === walkabilityLayer ? Math.fround((epaMinimum - 1) / 19) : 0.5,
+)
 export const defaults = (): Preference[] =>
   names.map(() => ({ on: true, weight: 3, required: false }))
 export type Result = {
@@ -30,7 +36,7 @@ export function calculate(values: Float32Array, prefs: Preference[]): Result {
       let sum = 0
       for (let j = 0; j < layerCount; j++) {
         const value = values[layerCount * i + j]
-        if (required[j] && value < 0.5) continue outer
+        if (required[j] && value < minimumScores[j]) continue outer
         sum += weights[j] * value
       }
       scores[i] = (100 * sum) / total
@@ -71,7 +77,11 @@ export function rawText(value: number, j: number) {
   if (value < 0) return j < 2 ? '>100 mi' : 'No data'
   if (j < 2) return value.toFixed(1) + ' mi'
   if (j === 4) return value.toFixed(1) + ' m'
-  if (j === 5) return value.toFixed(1) + '/20'
+  if (j === walkabilityLayer) {
+    if (value < epaMinimum && Number(value.toFixed(2)) >= epaMinimum)
+      return '<' + epaMinimum + '/20'
+    return value.toFixed(2) + '/20'
+  }
   return String(value)
 }
 

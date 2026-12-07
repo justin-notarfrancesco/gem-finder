@@ -138,13 +138,14 @@ test('full-grid scoring and ranking under 500 ms', () => {
   assert.ok(samples.at(-1) < 500)
 })
 
-test('EPA walkability controls, missing data, and regional scores', () => {
+test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   const p = defaults()
   const j = 5
   assert.equal(layerCount, 6)
   assert.ok(p.every((pref) => pref.on && pref.weight === 3 && !pref.required))
   assert.equal(rawText(-1, j), 'No data')
-  assert.equal(rawText(12.25, j), '12.3/20')
+  assert.equal(rawText(12.25, j), '12.25/20')
+  assert.equal(rawText(10.509, j), '<10.51/20')
   p.forEach((v, k) => {
     v.on = k === j
   })
@@ -155,15 +156,24 @@ test('EPA walkability controls, missing data, and regional scores', () => {
     const k = i * layerCount + j
     if (raw[k] >= 0) {
       assert.ok(raw[k] >= 1 && raw[k] <= 20)
+      assert.ok(Math.abs(values[k] - (raw[k] - 1) / 19) < 1e-7)
       covered++
     } else assert.equal(values[k], 0)
-    if (values[k] >= 0.5) eligible++
+    if (raw[k] >= 10.51) eligible++
     assert.equal(only.scores[i], Math.fround(values[k] * 100))
   }
   assert.ok(covered >= n * 0.99)
   assert.ok(eligible > 0 && eligible < n)
   p[j].required = true
-  assert.equal(calculate(values, p).count, eligible)
+  const filtered = calculate(values, p)
+  assert.equal(filtered.count, eligible)
+  for (let i = 0; i < n; i++)
+    assert.equal(filtered.scores[i] >= 0, raw[i * layerCount + j] >= 10.51)
+  const boundary = new Float32Array(3 * layerCount)
+  ;[10.509999, 10.51, 10.510001].forEach((index, i) => {
+    boundary[i * layerCount + j] = (index - 1) / 19
+  })
+  assert.deepEqual(calculate(boundary, p).top, [2, 1])
   p[0].on = true
   p[j].weight = 0
   assert.equal(calculate(values, p).count, eligible)
@@ -172,4 +182,23 @@ test('EPA walkability controls, missing data, and regional scores', () => {
   const quality = JSON.parse(data('quality.json'))
   assert.equal(quality.walkability.coveredHexes, covered)
   assert.equal(quality.walkability.missingHexes, n - covered)
+})
+
+test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
+  const grid = data('grid.bin')
+  const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
+  const p = defaults()
+  p.forEach((pref, j) => (pref.on = j === 5))
+  const only = calculate(values, p)
+  p[5].required = true
+  const filtered = calculate(values, p)
+  for (const [lat, lon, expected, passes] of [
+    [40.034718, -83.15779, '36.0', false],
+    [39.962, -83.0, '80.3', true],
+  ]) {
+    const i = ids.indexOf(BigInt('0x' + latLngToCell(lat, lon, resolution)))
+    assert.ok(i >= 0)
+    assert.equal(only.scores[i].toFixed(1), expected)
+    assert.equal(filtered.scores[i] >= 0, passes)
+  }
 })

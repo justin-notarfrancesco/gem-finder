@@ -162,7 +162,10 @@ def export(terrain=None):
     if not np.array_equal(walk["ids"], data["ids"]):
         raise ValueError("Walkability does not match the current grid")
     raw = np.vstack([data["raw"], np.nan_to_num(terrain["std"], nan=-1.0), walk["raw"]])
-    scores = np.vstack([rank(x, j < 2) for j, x in enumerate(raw)])
+    # Preserve EPA's fixed scale across regions. Missing values (-1) score zero.
+    walk_score = np.maximum(0, (walk["raw"] - 1) / 19)
+    regional = [rank(x, j < 2) for j, x in enumerate(raw[:5])]
+    scores = np.vstack([*regional, walk_score])
     scores[2:4][raw[2:4] == 0] = 0
     assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0
     with (OUT / "metrics.bin").open("wb") as f:

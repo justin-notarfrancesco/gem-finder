@@ -37,7 +37,7 @@ export async function load(): Promise<Grid> {
     get('labels.json').then((r) => r.json()),
     get('towns.json').then((r) => r.json()),
     get('cities.bin').then((r) => r.arrayBuffer()),
-    get('metrics.bin').then((r) => r.arrayBuffer()),
+    get('metrics.bin?v=epa-fixed').then((r) => r.arrayBuffer()),
   ])
   const metricCount = layerCount * n
   const metricBytes = metricCount * Float32Array.BYTES_PER_ELEMENT
