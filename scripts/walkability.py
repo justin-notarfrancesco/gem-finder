@@ -34,15 +34,17 @@ def walkability():
     ids = grid["ids"]
     # Project hexes to the EPA's contiguous-US equal-area coordinate system.
     project = Transformer.from_crs("EPSG:4326", info["crs"], always_xy=True)
-    rings = [h3.cell_to_boundary(int(i)) for i in ids]
-    sizes = [len(ring) for ring in rings]
-    lat, lon = np.concatenate(rings).T
-    x, y = project.transform(lon, lat)
-    cells = s.polygons(
-        s.linearrings(
-            np.column_stack((x, y)), indices=np.repeat(np.arange(len(ids)), sizes)
+    cells = np.empty(len(ids), dtype=object)
+    for start in range(0, len(ids), 25000):
+        rings = [h3.cell_to_boundary(int(i)) for i in ids[start : start + 25000]]
+        sizes = [len(ring) for ring in rings]
+        lat, lon = np.concatenate(rings).T
+        x, y = project.transform(lon, lat)
+        cells[start : start + len(rings)] = s.polygons(
+            s.linearrings(
+                np.column_stack((x, y)), indices=np.repeat(np.arange(len(rings)), sizes)
+            )
         )
-    )
     tree = s.STRtree(cells)
     area = s.area(cells)
     sums = np.zeros(len(ids))

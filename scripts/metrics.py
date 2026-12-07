@@ -1,7 +1,7 @@
 """Deduplicate venues, measure great-circle distances and compute regional percentiles."""
 
 from directories import target_coordinates
-import re, json
+import gzip, re, json
 import numpy as np
 import duckdb
 from scipy.spatial import cKDTree
@@ -168,9 +168,10 @@ def export(terrain=None):
     scores = np.vstack([*regional, walk_score])
     scores[2:4][raw[2:4] == 0] = 0
     assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0
-    with (OUT / "metrics.bin").open("wb") as f:
-        for arr in [raw, scores]:
-            arr.T.astype("<f4").tofile(f)
+    for name, arr in [("raw.bin", raw), ("metrics.bin", scores)]:
+        (OUT / name).write_bytes(
+            gzip.compress(arr.astype("<f4").tobytes(), compresslevel=4, mtime=0)
+        )
     summary = {
         "cells": len(data["ids"]),
         "layers": [

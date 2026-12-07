@@ -165,18 +165,21 @@ function Filter({
   )
 }
 function Detail({
+  place,
   g,
   i,
   prefs,
   result,
   close,
 }: {
+  place: number
   g: Grid
   i: number
   prefs: Preference[]
   result: Result
   close: () => void
 }) {
+  const shared = place >= 0 && place !== g.city[i]
   const score = result.scores[i]
   const pts = contributions(g.values, i, prefs, result.total, score)
   const walk = prefs[walkabilityLayer]
@@ -186,7 +189,7 @@ function Detail({
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
         <div>
-          <h2>{label(g, i)}</h2>
+          <h2>{shared ? g.cities[place].join(', ') : label(g, i)}</h2>
           <p>
             <MapPin size={14} />
             {county(g, i)}
@@ -196,6 +199,13 @@ function Detail({
           <X size={20} />
         </button>
       </div>
+      {shared && (
+        <p className="shared-hex">
+          {g.city[i] & 0x8000
+            ? 'Shared hex with its center outside the town. Scores cover the whole hex.'
+            : `Shared hex centered in ${label(g, i)}. Scores cover the whole hex.`}
+        </p>
+      )}
       <div className="scoreline">
         <strong>Gem score</strong>
         <div>
@@ -284,9 +294,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         </div>
         <p>
           Each of the {g.n.toLocaleString('en-US')} hexes has its center on US
-          land observing Central or Eastern time. The place name is the nearest
-          Census place by location point. The county contains the center and may
-          be across a state line from that place.
+          land observing Central or Eastern time. The hex center determines the
+          county and the city or Census-designated place. “Near” marks centers
+          outside place boundaries and names a nearby place in the same county.
+          When a town has no hex center inside it, search shows a shared hex
+          that overlaps the town in its county. Hexes can cross boundaries.
         </p>
         <h3>Six layers, one score</h3>
         <p>
@@ -314,7 +326,7 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         <p>
           Weight controls how much walkability contributes to the Gem score. Set
           a minimum to hide hexes below that walkability score. For example, 60+
-          keeps a score of 80.3 and hides 50.5. Select Any to clear the minimum.
+          keeps a score of 66.5 and hides 46.9. Select Any to clear the minimum.
         </p>
         <h3>Must have</h3>
         <p>
@@ -358,6 +370,7 @@ function App({ g }: { g: Grid }) {
   const [prefs, setPrefs] = useState(defaults),
     [tab, setTab] = useState<'filters' | 'top'>('filters')
   const [selected, select] = useState(-1),
+    [place, setPlace] = useState(-1),
     [target, setTarget] = useState<Target | null>(null)
   const [about, setAbout] = useState(false),
     [collapsed, collapse] = useState(false),
@@ -367,7 +380,8 @@ function App({ g }: { g: Grid }) {
     performance.mark('filter-input')
     setPrefs((prev) => prev.map((p, k) => (j === k ? { ...p, ...values } : p)))
   }
-  function choose(i: number, zoom = false) {
+  function choose(i: number, zoom = false, place = -1) {
+    setPlace(place)
     select(i)
     setSheet(false)
     if (i >= 0 && zoom) setTarget({ i })
@@ -449,7 +463,11 @@ function App({ g }: { g: Grid }) {
                       <span className="rank">{k + 1}</span>
                       <span className="place">
                         <strong>{label(g, i)}</strong>
-                        <small>{county(g, i)}</small>
+                        <small>
+                          {g.city[i] === 0xffff
+                            ? 'Outside Census places'
+                            : county(g, i)}
+                        </small>
                       </span>
                       <b>{result.scores[i].toFixed(1)}</b>
                       <ChevronRight size={15} />
@@ -481,6 +499,7 @@ function App({ g }: { g: Grid }) {
           grid={g}
           result={result}
           selection={selected}
+          place={selected < 0 ? -1 : place}
           target={target}
           choose={choose}
           about={() => setAbout(true)}
@@ -489,6 +508,8 @@ function App({ g }: { g: Grid }) {
         />
         {selected >= 0 && (
           <Detail
+            key={selected}
+            place={place}
             g={g}
             i={selected}
             prefs={prefs}

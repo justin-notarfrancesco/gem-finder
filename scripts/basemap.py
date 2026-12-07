@@ -1,8 +1,6 @@
 """Prepare keyless regional cartography and a searchable local gazetteer."""
 
-import json, csv, io
-from zipfile import ZipFile
-import numpy as np
+import json
 import shapely as s
 from grid import read_shapes, CACHE, OUT, download
 
@@ -71,19 +69,6 @@ def generate():
             {"type": "FeatureCollection", "features": features}, separators=(",", ":")
         )
     )
-    with ZipFile(CACHE / "cities.zip") as z:
-        rows = list(
-            csv.DictReader(
-                io.StringIO(z.read(z.namelist()[0]).decode("utf8")), delimiter="\t"
-            )
-        )
-    points = []
-    for row in rows:
-        lon = float(next(v for k, v in row.items() if k.strip() == "INTPTLONG"))
-        lat = float(row["INTPTLAT"])
-        if -108 < lon < -65 and 23 < lat < 51:
-            points.append((lon, lat))
-    np.array(points, dtype="<f4").tofile(OUT / "cities.bin")
 
 
 if __name__ == "__main__":

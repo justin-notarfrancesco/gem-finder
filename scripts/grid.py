@@ -8,7 +8,7 @@ import h3.api.basic_int as h3
 import pyogrio, shapely as s
 from scipy.spatial import cKDTree
 
-RESOLUTION = 6
+RESOLUTION = 7
 CACHE = Path(".cache")
 OUT = Path("public/data")
 CACHE.mkdir(exist_ok=True)
@@ -63,6 +63,18 @@ def make_grid():
     ids = np.array(cells, dtype="uint64")[mask][idx]
     xy = xy[mask][idx]
     print(f"{len(ids):,} H3 cells, resolution {RESOLUTION}", flush=True)
+    index_places(ids, xy, county, cols)
+
+
+def point_owners(points, polygons, keys):
+    """Query the point tree so GEOS prepares the larger polygons once."""
+    owners = np.full(len(points), -1, dtype=np.int32)
+    feature, point = s.STRtree(s.points(points)).query(polygons, predicate="contains")
+    owners[point] = keys[feature]
+    return owners
+
+
+def index_places(ids, xy, county, cols):
     with ZipFile(CACHE / "cities.zip") as z:
         rows = list(
             csv.DictReader(
@@ -72,6 +84,7 @@ def make_grid():
                 delimiter="\t",
             )
         )
+    geoid = {}
     cities = []
     city_xy = []
     for row in rows:
@@ -89,10 +102,94 @@ def make_grid():
                 " (balance)",
             ):
                 name = name.removesuffix(suffix)
+            geoid[row["GEOID"]] = len(cities)
             cities.append([name, row["USPS"]])
             city_xy.append([lon, lat])
-    nearest = cKDTree(sphere(city_xy)).query(sphere(xy))[1]
-    np.savez(CACHE / "grid.npz", ids=ids, xy=xy, county=county, city=nearest)
+    # Keep the cartographic land mask, but resolve jurisdiction boundaries at
+    # full TIGER/Line precision, including near rivers and state borders.
+    root = "https://www2.census.gov/geo/tiger/TIGER2024"
+    download(f"{root}/COUNTY/tl_2024_us_county.zip", CACHE / "tiger-counties.zip")
+    shapes, props = read_shapes(
+        "tiger-counties.zip", bbox=(-107, 24, -66, 50), columns=["GEOID"]
+    )
+    county_index = {key: j for j, key in enumerate(cols["GEOID"])}
+    keys = np.array([county_index.get(key, -1) for key in props["GEOID"]])
+    city_xy = np.asarray(city_xy)
+    owner = point_owners(np.vstack((xy, city_xy)), shapes, keys)
+    exact = owner[: len(ids)]
+    county = np.where(exact >= 0, exact, county)
+    place_county = owner[len(ids) :]
+    print("County centers resolved", (exact >= 0).sum(), flush=True)
+    del shapes
+    city = np.full(len(ids), -1, dtype=np.int32)
+    search = np.full(len(cities), -1, dtype="<i4")
+    state = cols["STATEFP"][county]
+    xyz = sphere(xy)
+    places_xyz = sphere(city_xy)
+    for st in np.unique(state):
+        filename = f"places-{st}.zip"
+        download(f"{root}/PLACE/tl_2024_{st}_place.zip", CACHE / filename)
+        shapes, props = read_shapes(filename, columns=["GEOID"])
+        keys = np.array([geoid.get(key, -1) for key in props["GEOID"]])
+        idx = np.flatnonzero(state == st)
+        city[idx] = point_owners(xy[idx], shapes, keys)
+        # Prefer the nearest center actually inside each place, even when its
+        # Census point falls in a neighboring jurisdiction's hex.
+        inside = idx[city[idx] >= 0]
+        dist = np.linalg.norm(xyz[inside] - places_xyz[city[inside]], axis=1)
+        order = inside[np.argsort(dist)]
+        unique, first = np.unique(city[order], return_index=True)
+        search[unique] = order[first]
+        # A small town may have no hex center at all. Only link it to a
+        # genuinely intersecting hex with a center in the same county.
+        for j, shape in zip(keys, shapes):
+            if j < 0 or search[j] >= 0 or place_county[j] < 0:
+                continue
+            lon, lat = city_xy[j]
+            ref = h3.latlng_to_cell(lat, lon, RESOLUTION)
+            nearby = np.array(h3.grid_disk(ref, 1), dtype=np.uint64)
+            pos = np.searchsorted(ids, nearby)
+            ok = (pos < len(ids)) & (ids[pos.clip(max=len(ids) - 1)] == nearby)
+            best = 0
+            for i in pos[ok]:
+                if county[i] != place_county[j]:
+                    continue
+                if ids[i] == ref and shape.covers(s.Point(lon, lat)):
+                    search[j] = i
+                    break
+                ring = h3.cell_to_boundary(int(ids[i]))
+                overlap = shape.intersection(s.Polygon([(x, y) for y, x in ring])).area
+                if overlap > best:
+                    search[j], best = i, overlap
+
+    # Outside a place, mark the nearest same-county reference explicitly as
+    # "Near". Reserve 65535 for counties with no local place reference.
+    near = city < 0
+    assert len(cities) < 32767
+    groups = np.argsort(county)
+    for cells in np.split(groups, np.flatnonzero(np.diff(county[groups])) + 1):
+        candidates = np.flatnonzero(place_county == county[cells[0]])
+        outside = cells[near[cells]]
+        if not len(candidates) or not len(outside):
+            continue
+        nearest = cKDTree(places_xyz[candidates]).query(xyz[outside])[1]
+        city[outside] = candidates[nearest]
+    valid = city >= 0
+    if not np.all(np.array(cities)[city[valid], 1] == cols["STUSPS"][county[valid]]):
+        raise ValueError("Cross-state place label")
+    print(
+        "Inside a place",
+        (~near).sum(),
+        "nearby",
+        (near & valid).sum(),
+        "county only",
+        (~valid).sum(),
+        "searchable",
+        (search >= 0).sum(),
+    )
+    np.savez(CACHE / "grid.npz", ids=ids, xy=xy, county=county, city=city, near=near)
+    search.tofile(OUT / "search.bin")
+    city_xy.astype("<f4").tofile(OUT / "cities.bin")
     county_labels = list(zip(cols["NAMELSAD"].tolist(), cols["STUSPS"].tolist()))
     (OUT / "labels.json").write_text(
         json.dumps(

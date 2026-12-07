@@ -1,6 +1,6 @@
 # Gem Finder
 
-Gem Finder compares 122,271 H3 cells across US land on Central and Eastern time. All scoring, filtering, place search and ranking run in the browser. No application accounts, API keys or database are needed.
+Gem Finder compares 855,826 H3 resolution 7 cells (mean area 5.28 km²) across US land on Central and Eastern time. All scoring, filtering, place search and ranking run in the browser. No application accounts, API keys or database are needed.
 
 ## Run and test
 
@@ -18,9 +18,9 @@ Open the URL printed by Vite. Serve the build output over HTTP at the site root.
 
 ## How to use it
 
-- Pick a place in search, click a hex or select a result in Top 25. Each row names the nearest Census place and the county containing the hex center. In border areas, they can be in different states.
+- Pick a place in search, click a hex or select a result in Top 25. A place name identifies the boundary containing the hex center. **Near** identifies a nearby place in the same county. A shared-hex note explains when a searched town overlaps a hex centered elsewhere.
 - A layer starts at weight 3. Turn it off to suspend its weight and its must-have requirement. Weight zero preserves the requirement. Each checked layer except walkability requires the regional 50th percentile or higher. If all active weights are zero, the UI shows no ranking.
-- Under **EPA walkability**, drag **Minimum walkability** or choose a preset to filter by the walkability score on a 0–100 scale. For example, **60+** includes the Columbus, OH search result (80.3) and excludes Dublin, OH (50.5). The slider automatically enables **Must have**. Uncheck it to pause the minimum and check it to restore it. **Any** or zero clears the minimum. Weight controls how much each qualifying hex earns toward its Gem score.
+- Under **EPA walkability**, drag **Minimum walkability** or choose a preset to filter by the walkability score on a 0–100 scale. For example, **60+** includes the Columbus, OH search result (66.5) and excludes Dublin, OH (46.9). The slider automatically enables **Must have**. Uncheck it to pause the minimum and check it to restore it. **Any** or zero clears the minimum. Weight controls how much each qualifying hex earns toward its Gem score.
 - Hover over a hex for a quick score. Use the frame button to fit the region or the layers button to change opacity and regional labels. On phones the controls open in a bottom sheet.
 - In development, the browser console reports the time from each filter input to the next MapLibre render following the color update. This includes scoring, ranking and issuing the map draw, and excludes initial downloads and display hardware latency.
 
@@ -28,7 +28,13 @@ Open the URL printed by Vite. Serve the build output over HTTP at the site root.
 
 The grid uses the current-time grouping in [Timezone Boundary Builder 2026f](https://github.com/evansiroky/timezone-boundary-builder/releases/tag/2026f) intersected by center with [2024 Census county cartographic boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html). This includes Detroit, Indianapolis and the other US subzones following the same clocks. Coastal hexes may extend over water. [2024 Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) internal points represent cities, towns and census-designated places. A place point is an approximation of its center.
 
-The six columns in the following order are stored as raw values and then as normalized scores in the binary data. Distances use a spherical great-circle model with a mean Earth radius of 3,958.7613 miles. Venues are collected beyond the time zone boundary to prevent artificial edge effects.
+The pipeline uses [2024 Census TIGER/Line place and county boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2024.html) to identify the municipality or Census-designated place and county containing each hex center. Six centers outside the detailed county polygons use the county from the land mask. Of all cells, 62,674 have a center inside a place. For the others, 793,061 get a “Near” label from the closest in-county place reference and 91 show only the county.
+
+Search prefers a center inside the place nearest its Gazetteer point. Small towns without a center use a shared hex containing the reference point or an intersecting neighbor in the same county. A town without a suitable hex is omitted from search. Ludlow, KY shares a Kenton County cell centered in Bromley. Filtering, distances, counts and scores are always for hexes, including where a hex crosses a municipal boundary. The five-mile amenity counts can still include locations across a river.
+
+The browser downloads gzip-compressed geometry and metric columns, then decodes them locally. The grid stores sorted H3 IDs, center coordinates, place and county indexes, and vertex counts. The high bit of a place index marks a nearby label and 65535 means county only. Search indexes are stored separately. WebGL draws the filled hexes from a fixed geometry buffer so slider changes only upload colors.
+
+The six columns below are stored as raw measurements in `raw.bin` and normalized scores in `metrics.bin`. Distances use a spherical great-circle model with a mean Earth radius of 3,958.7613 miles. Venues are collected beyond the time zone boundary to prevent artificial edge effects.
 
 | Layer | Raw metric | Better |
 | --- | --- | --- |
@@ -43,11 +49,11 @@ Store locations combine [OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 Libraries and coffee shops use Overture US records with confidence at least 0.65 and open or unknown status. The library category excludes Little Free Library boxes by name. Coffee shops include the coffee_shop category and cafés with coffee-specific names. Duplicate chain points within 450 m are collapsed. Other venues with a matching normalized name merge within 120 m. Very close pairs also merge within 45 m for libraries or 18 m for coffee shops. This can miss individual venues or retain stale listings, especially in dense neighborhoods.
 
-Terrain uses [USGS 3DEP one arc-second elevation](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services) retrieved December 6, 2026. The pipeline rasterizes hex boundaries on each source tile, removes tile overlaps, excludes nodata, then aggregates sample count, sum and sum of squares across tile seams. The grid is approximately 30 m north–south. Source survey dates vary. A tile with no available raster is reported separately. A hex with no valid samples is marked missing.
+Terrain uses [USGS 3DEP one arc-second elevation](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services) retrieved December 7, 2026. The pipeline rasterizes hex boundaries on each source tile, removes tile overlaps, excludes nodata, then aggregates sample count, sum and sum of squares across tile seams. The grid is approximately 30 m north–south. Source survey dates vary. A tile with no available raster is reported separately. A hex with no valid samples is marked missing.
 
 Walkability uses the [EPA National Walkability Index](https://www.epa.gov/smartgrowth/smart-location-mapping) and its [2021 methodology](https://www.epa.gov/smartgrowth/national-walkability-index-user-guide-and-methodology). The index combines pedestrian-oriented street connectivity, land-use diversity and proximity to transit. The pipeline intersects each hex with EPA Census block groups in the source Albers equal-area projection, excludes water-only groups and invalid index values, then averages NatWalkInd weighted by overlapping area. An area average can mask variation between neighborhoods. It describes the built environment, without measuring walking routes from a particular address.
 
-In this snapshot 122,230 hexes have valid walkability data. The other 41 show No data, score zero and fail a walkability must-have filter. For a valid index, the fixed layer score is `(EPA index − 1) / 19`. A custom minimum includes scores equal to or above the selected value using the same one-decimal precision shown in the details. Checking **Must have** without a custom minimum uses the original EPA cutoff of 10.51/20 (about 50.1/100), the start of the above-average range. Turning off EPA walkability restores the previous five-layer weighting.
+In this snapshot 855,363 hexes have valid walkability data. The other 463 show No data, score zero and fail a walkability must-have filter. For a valid index, the fixed layer score is `(EPA index − 1) / 19`. A custom minimum includes scores equal to or above the selected value using the same one-decimal precision shown in the details. Checking **Must have** without a custom minimum uses the original EPA cutoff of 10.51/20 (about 50.1/100), the start of the above-average range. Turning off EPA walkability restores the previous five-layer weighting.
 
 For the other five layers, sort from worst to best across the entire region and use (average tied rank − 1) / (N − 1). Distances are inverted. No store within 100 miles, zero nearby amenities and missing elevation or walkability receive exactly zero. Negative raw values denote missing measurements or out-of-range stores. A venue count of zero means no qualifying records in this snapshot. Weights never change these regional percentiles. The Gem score is 100 times the sum of weighted scores divided by the sum of enabled weights. Ties in the Top 25 break by ascending H3 ID. Displayed points use largest-remainder rounding to total the displayed score.
 

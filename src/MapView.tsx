@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Map as MLMap, type MapMouseEvent } from 'maplibre-gl'
 import { MapboxOverlay } from '@deck.gl/mapbox'
-import { SolidPolygonLayer, PolygonLayer, PathLayer } from '@deck.gl/layers'
+import { PolygonLayer, PathLayer } from '@deck.gl/layers'
 import { latLngToCell } from 'h3-js'
 import {
   Minus,
@@ -16,16 +16,18 @@ import {
   PanelLeftOpen,
 } from 'lucide-react'
 import { extent, style, textOverlay } from './cartography'
-import { label, type Grid } from './data'
-import { palette, ramp, type Result, type RGBA } from './score'
+import { label, locateCell, ring, type Grid } from './data'
+import { hexLayer } from './hexLayer'
+import { palette, type Result, type RGBA } from './score'
 
 export type Target = { i: number; zoom?: number }
 type Props = {
   grid: Grid
   result: Result
   selection: number
+  place: number
   target: Target | null
-  choose: (i: number, zoom?: boolean) => void
+  choose: (i: number, zoom?: boolean, place?: number) => void
   about: () => void
   collapsed: boolean
   expand: () => void
@@ -42,13 +44,23 @@ function fit(map: MLMap, duration = 500) {
     duration,
   })
 }
-function SearchBox({ grid: g, go }: { grid: Grid; go: (i: number) => void }) {
-  const [query, setQuery] = useState(''),
+function SearchBox({
+  grid: g,
+  place,
+  go,
+}: {
+  grid: Grid
+  place: number
+  go: (i: number, place: number) => void
+}) {
+  const [query, setQuery] = useState(
+      place < 0 ? '' : g.cities[place].join(', '),
+    ),
     [active, setActive] = useState(false),
     [pos, setPos] = useState(0)
   const q = query.toLowerCase().trim().replace(/,/g, '').replace(/\s+/g, ' ')
-  const options: { text: string; i: number }[] = []
-  if (q.length >= 2) {
+  const options: { text: string; i: number; place: number }[] = []
+  if (active && q.length >= 2) {
     const picks = g.cities
       .flatMap(([name, state], j) => {
         const lower = name.toLowerCase(),
@@ -59,16 +71,13 @@ function SearchBox({ grid: g, go }: { grid: Grid; go: (i: number) => void }) {
       .sort((a, b) => a.priority - b.priority || a.text.length - b.text.length)
     for (const { text, j } of picks) {
       if (options.length >= 6) break
-      const lon = g.locations[j * 2],
-        lat = g.locations[j * 2 + 1]
-      const index =
-        g.lookup.get(latLngToCell(lat, lon, g.res)) ?? g.city.indexOf(j)
-      if (index >= 0) options.push({ text, i: index })
+      const index = g.search[j]
+      if (index >= 0) options.push({ text, i: index, place: j })
     }
   }
   function pick(k: number) {
     if (!options[k]) return
-    go(options[k].i)
+    go(options[k].i, options[k].place)
     setActive(false)
     setQuery(options[k].text)
   }
@@ -144,6 +153,7 @@ export default function MapView({
   grid: g,
   result,
   selection,
+  place,
   target,
   choose,
   about,
@@ -154,6 +164,7 @@ export default function MapView({
     canvas = useRef<HTMLCanvasElement>(null)
   const map = useRef<MLMap | null>(null),
     overlay = useRef<MapboxOverlay | null>(null)
+  const fills = useRef<ReturnType<typeof hexLayer> | null>(null)
   const [hover, setHover] = useState<{
     i: number
     x: number
@@ -196,11 +207,13 @@ export default function MapView({
     overlay.current = deck
     const clear = textOverlay(m, canvas.current!, g)
     m.on('load', () => {
+      fills.current = hexLayer(g)
+      m.addLayer(fills.current.layer, 'states')
       m.addControl(deck)
       setReady(true)
     })
     const locate = (e: MapMouseEvent) =>
-      g.lookup.get(latLngToCell(e.lngLat.lat, e.lngLat.lng, g.res)) ?? -1
+      locateCell(g, latLngToCell(e.lngLat.lat, e.lngLat.lng, g.res))
     m.on('mousemove', (e) => {
       const i = locate(e),
         ok = i >= 0 && latest.current.result.scores[i] >= 0
@@ -217,7 +230,7 @@ export default function MapView({
     m.on('movestart', () => setHover(null))
     m.on('moveend', () => {
       setStreet(m.getZoom() >= 8)
-      if (m.getZoom() < 6.3) {
+      if (m.getZoom() < 7.25) {
         setVisible((old) => (old.length ? [] : old))
         return
       }
@@ -253,29 +266,14 @@ export default function MapView({
   useEffect(() => {
     if (!ready) return
     const scores = result.scores
-    const layer = new SolidPolygonLayer<Float64Array>({
-      id: 'scores',
-      data: g.polygons,
-      getPolygon: (p) => p,
-      positionFormat: 'XY',
-      _normalize: false,
-      _windingOrder: 'CCW',
-      getFillColor: (_, info) =>
-        scores[info.index] < 0
-          ? invisible
-          : ramp[Math.round(scores[info.index] * 10)],
-      updateTriggers: { getFillColor: [scores] },
-      opacity: opacity * (street ? 0.52 : 1),
-      parameters: { depthWriteEnabled: false, depthCompare: 'always' },
-      ...{ beforeId: 'states' },
-    })
+    fills.current!.update(scores, opacity * (street ? 0.52 : 1))
     const focus =
       selection >= 0 && scores[selection] >= 0
         ? [4, 2].map(
             (width) =>
               new PolygonLayer<Float64Array>({
                 id: 'chosen-' + width,
-                data: [g.polygons[selection]],
+                data: [ring(g, selection)],
                 getPolygon: (p) => p,
                 positionFormat: 'XY',
                 getLineColor: width === 4 ? [255, 255, 255] : [9, 52, 46],
@@ -290,7 +288,7 @@ export default function MapView({
           id: 'hex-edges',
           data: visible,
           positionFormat: 'XY',
-          getPath: (i) => g.polygons[i],
+          getPath: (i) => ring(g, i),
           getWidth: street ? 1.1 : 0.55,
           widthUnits: 'pixels',
           getColor: (i) =>
@@ -299,7 +297,7 @@ export default function MapView({
           parameters: { depthCompare: 'always', depthWriteEnabled: false },
         })
       : null
-    overlay.current!.setProps({ layers: [layer, boundaries, ...focus] })
+    overlay.current!.setProps({ layers: [boundaries, ...focus] })
     const m = map.current!
     m.triggerRepaint()
     if (performance.getEntriesByName('filter-input').length) {
@@ -326,12 +324,12 @@ export default function MapView({
     if (i >= 0)
       map.current.flyTo({
         center: [g.xy[2 * i], g.xy[2 * i + 1]],
-        zoom: zoom ?? 9.3,
+        zoom: zoom ?? 10.6,
         duration: 800,
         offset:
-          window.innerWidth > 900 && container.current!.clientWidth > 680
-            ? [-120, 0]
-            : [0, -50],
+          window.innerWidth <= 760
+            ? [0, -container.current!.clientHeight * 0.26]
+            : [-Math.min(185, container.current!.clientWidth * 0.3), 0],
       })
   }, [target, g])
   return (
@@ -356,7 +354,12 @@ export default function MapView({
             <PanelLeftOpen size={20} />
           </button>
         )}
-        <SearchBox grid={g} go={(i) => choose(i, true)} />
+        <SearchBox
+          key={place}
+          place={place}
+          grid={g}
+          go={(i, place) => choose(i, true, place)}
+        />
       </div>
       <div className="map-tools">
         <div className="floating group">

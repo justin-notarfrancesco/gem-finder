@@ -1,5 +1,5 @@
 {
-  "cells": 122271,
+  "cells": 855826,
   "layers": [
     "traderJoes",
     "target",
@@ -10,8 +10,8 @@
   ],
   "walkability": {
     "source": "EPA National Walkability Index 2021",
-    "coveredHexes": 122230,
-    "missingHexes": 41
+    "coveredHexes": 855363,
+    "missingHexes": 463
   },
   "venues": [
     381,
@@ -19,37 +19,34 @@
     23885,
     58612
   ],
-  "elevationSamples": 6063026289,
-  "sourceTilesUnavailable": [
-    "n41w072",
-    "n43w070"
-  ],
+  "elevationSamples": 6062533441,
+  "sourceTilesUnavailable": [],
   "over100miOrMissing": [
-    41709,
-    4737,
+    291935,
+    33085,
     0,
     0,
     0,
-    41
+    463
   ],
   "zeroCounts": [
-    73893,
-    84368
+    517421,
+    590461
   ],
   "rawQuartiles": [
     [
-      0.184,
+      0.01,
       29.609,
-      48.851,
-      70.234,
-      99.998
+      48.812,
+      70.2,
+      100.0
     ],
     [
-      0.05,
-      17.154,
-      30.348,
-      47.116,
-      99.994
+      0.033,
+      17.169,
+      30.344,
+      47.119,
+      100.0
     ],
     [
       0.0,
@@ -67,17 +64,17 @@
     ],
     [
       0.0,
-      6.186,
-      11.603,
-      20.236,
-      396.715
+      3.389,
+      7.448,
+      13.735,
+      289.459
     ],
     [
       1.0,
-      3.333,
-      4.215,
-      5.301,
-      16.307
+      3.167,
+      4.167,
+      5.333,
+      18.481
     ]
   ],
   "directoryCheck": {

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { latLngToCell, cellToBoundary } from 'h3-js'
 import {
@@ -14,13 +15,58 @@ import {
 const data = (name) =>
   readFileSync(new URL('../public/data/' + name, import.meta.url))
 const { count: n, resolution, vertices, scale } = JSON.parse(data('grid.json'))
-const metrics = data('metrics.bin')
-const values = new Float32Array(
-  metrics.buffer,
-  metrics.byteOffset + Float32Array.BYTES_PER_ELEMENT * layerCount * n,
-  layerCount * n,
+const grid = gunzipSync(data('grid.bin'))
+const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
+const labels = JSON.parse(data('labels.json'))
+const targets = data('search.bin')
+const search = new Int32Array(
+  targets.buffer,
+  targets.byteOffset,
+  labels.cities.length,
 )
-const raw = new Float32Array(metrics.buffer, metrics.byteOffset, layerCount * n)
+const lookup = (name, state) =>
+  search[labels.cities.findIndex(([city, st]) => city === name && st === state)]
+function metrics(name) {
+  const b = gunzipSync(data(name))
+  assert.equal(b.length, n * layerCount * 4)
+  const columns = new Float32Array(b.buffer, b.byteOffset, n * layerCount)
+  const rows = new Float32Array(n * layerCount)
+  for (let j = 0; j < layerCount; j++)
+    for (let i = 0; i < n; i++) rows[i * layerCount + j] = columns[j * n + i]
+  return rows
+}
+const raw = metrics('raw.bin')
+const values = metrics('metrics.bin')
+test('municipal labels and searches stay in state, including Ludlow and downtown Cincinnati', () => {
+  const city = new Uint16Array(grid.buffer, grid.byteOffset + 16 * n, n)
+  const county = new Uint16Array(grid.buffer, grid.byteOffset + 18 * n, n)
+  assert.equal(resolution, 7)
+  for (let i = 0; i < n; i++) {
+    if (city[i] !== 0xffff)
+      assert.equal(
+        labels.cities[city[i] & 0x7fff][1],
+        labels.counties[county[i]][1],
+      )
+  }
+  for (let j = 0; j < search.length; j++) {
+    const i = search[j]
+    if (i >= 0) assert.equal(labels.cities[j][1], labels.counties[county[i]][1])
+  }
+  const ludlow = lookup('Ludlow', 'KY')
+  assert.equal(
+    ids[ludlow].toString(16),
+    latLngToCell(39.0887486, -84.548476, resolution),
+  )
+  assert.deepEqual(labels.cities[city[ludlow]], ['Bromley', 'KY'])
+  assert.deepEqual(labels.counties[county[ludlow]], ['Kenton County', 'KY'])
+  const downtown = ids.indexOf(
+    BigInt('0x' + latLngToCell(39.10419685, -84.52234283, resolution)),
+  )
+  assert.deepEqual(labels.cities[city[downtown]], ['Cincinnati', 'OH'])
+  assert.deepEqual(labels.counties[county[downtown]], ['Hamilton County', 'OH'])
+  assert.notEqual(ludlow, downtown)
+  assert.ok(values[ludlow * layerCount + 5] < values[downtown * layerCount + 5])
+})
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(0, 0.5, 1, 0.5, 0.5, 0.5, 1, 0.49, 1, 1, 1, 1)
   const p = defaults()
@@ -36,15 +82,16 @@ test('equal weights, disabled layers, zero weight and inclusive must-have thresh
   assert.equal(calculate(sample, p).count, 0)
 })
 test('each H3 center, polygon, and reported extent are consistent', () => {
-  const b = data('grid.bin')
+  const b = grid
   const ids = new BigUint64Array(b.buffer, b.byteOffset, n)
   const xy = new Float32Array(b.buffer, b.byteOffset + 8 * n, 2 * n)
-  const offsets = new Int16Array(b.buffer, b.byteOffset + 20 * n, 2 * vertices)
-  const sizes = new Uint8Array(
-    b.buffer,
-    b.byteOffset + 20 * n + 4 * vertices,
-    n,
+  const cornersBin = gunzipSync(data('corners.bin'))
+  const offsets = new Int16Array(
+    cornersBin.buffer,
+    cornersBin.byteOffset,
+    2 * vertices,
   )
+  const sizes = new Uint8Array(b.buffer, b.byteOffset + 20 * n, n)
   let start = 0
   for (let i = 0; i < n; i++) {
     if (i) assert.ok(ids[i] > ids[i - 1])
@@ -58,7 +105,7 @@ test('each H3 center, polygon, and reported extent are consistent', () => {
           Math.abs(
             corners[j >> 1][j % 2] -
               xy[i * 2 + (j % 2)] -
-              offsets[start + j] / scale,
+              offsets[((start + j) >> 1) + (j % 2) * vertices] / scale,
           ) < 0.000003,
         )
     }
@@ -79,10 +126,6 @@ test('each H3 center, polygon, and reported extent are consistent', () => {
     assert.ok(!ids.includes(BigInt('0x' + latLngToCell(y, x, resolution))))
 })
 test('all metrics finite, missing rules and monotone regional ranks', () => {
-  assert.equal(
-    metrics.byteLength,
-    2 * Float32Array.BYTES_PER_ELEMENT * layerCount * n,
-  )
   for (let j = 0; j < layerCount; j++) {
     const ordered = Array.from({ length: n }, (_, i) => i * layerCount + j)
       .filter((k) => raw[k] >= 0)
@@ -187,16 +230,14 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
 })
 
 test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
-  const grid = data('grid.bin')
-  const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
   const p = defaults()
   p.forEach((pref, j) => (pref.on = j === 5))
   const only = calculate(values, p)
   p[5].required = true
   const filtered = calculate(values, p)
   for (const [lat, lon, expected, passes] of [
-    [40.034718, -83.15779, '36.0', false],
-    [39.962, -83.0, '80.3', true],
+    [40.034718, -83.15779, '53.4', true],
+    [39.962, -83.0, '87.6', true],
   ]) {
     const i = ids.indexOf(BigInt('0x' + latLngToCell(lat, lon, resolution)))
     assert.ok(i >= 0)
@@ -206,19 +247,15 @@ test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
 })
 
 test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
-  const grid = data('grid.bin')
-  const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
-  const lookup = (lat, lon) =>
-    ids.indexOf(BigInt('0x' + latLngToCell(lat, lon, resolution)))
-  const columbus = lookup(39.983936, -82.98488)
-  const dublin = lookup(40.113304, -83.145775)
+  const columbus = lookup('Columbus', 'OH')
+  const dublin = lookup('Dublin', 'OH')
   const p = defaults()
   const walk = p[walkabilityLayer]
   assert.equal(walkCutoff(walk), 0)
   const before = calculate(values, p)
   walk.required = true
   assert.equal(walkCutoff(walk), 50.1)
-  assert.ok(calculate(values, p).scores[dublin] >= 0)
+  assert.equal(calculate(values, p).scores[dublin], -1)
   walk.walkMinimum = 60
   const filtered = calculate(values, p)
   assert.equal(filtered.scores[columbus], before.scores[columbus])
@@ -242,12 +279,12 @@ test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
   walk.required = true
   assert.equal(walkCutoff(walk), 60)
   for (const [i, score] of [
-    [columbus, 80.3],
-    [dublin, 50.5],
+    [columbus, 66.5],
+    [dublin, 46.9],
   ]) {
     walk.walkMinimum = score
     assert.ok(calculate(values, p).scores[i] >= 0)
-    walk.walkMinimum = score + 0.1
+    walk.walkMinimum = Math.round(score * 10 + 1) / 10
     assert.equal(calculate(values, p).scores[i], -1)
   }
 })

@@ -997,7 +997,7 @@ article h3 {
     left: 12px;
     right: 12px;
     bottom: 23px;
-    max-height: calc(100% - 92px);
+    max-height: 52%;
     padding: 15px;
     width: auto;
   }
@@ -1021,4 +1021,13 @@ article h3 {
   .mobilebar button {
     padding: 8px 6px;
   }
+}
+.shared-hex {
+  margin-top: 12px;
+  padding: 9px 12px;
+  color: #39564f;
+  background: #f2f6f4;
+  font-size: 0.84rem;
+  border-radius: 8px;
+  line-height: 1.4;
 }

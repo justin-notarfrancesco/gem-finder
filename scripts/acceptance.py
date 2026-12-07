@@ -1,6 +1,6 @@
 """Geographic acceptance samples defined independently of computed rankings."""
 
-import json
+import gzip, json
 import numpy as np
 from scipy.stats import rankdata
 from grid import OUT, CACHE, sphere
@@ -56,7 +56,12 @@ ND = {
 def test():
     grid = np.load(CACHE / "grid.npz")
     n = len(grid["ids"])
-    raw, vals = np.fromfile(OUT / "metrics.bin", dtype="<f4").reshape(2, n, -1)
+    raw, vals = (
+        np.frombuffer(gzip.decompress((OUT / name).read_bytes()), dtype="<f4")
+        .reshape(-1, n)
+        .T
+        for name in ("raw.bin", "metrics.bin")
+    )
     xy = sphere(grid["xy"])
     county_labels = json.loads((OUT / "labels.json").read_text())["counties"]
 
@@ -115,7 +120,8 @@ def test():
             "medianWalkabilityScore": round(score * 100, 2),
             "ruralNDMedianEpaIndex": round(rural_index, 2),
             "pass": bool(
-                index >= 10.51 and index > rural_index
+                index >= 10.51
+                and index > rural_index
                 and abs(score - (index - 1) / 19) < 1e-6
             ),
         }

@@ -1,92 +1,92 @@
 {
   "Boston": {
-    "hexes": 144,
-    "topDecile": 143,
+    "hexes": 996,
+    "topDecile": 989,
     "pass": true
   },
   "New York": {
-    "hexes": 139,
-    "topDecile": 139,
+    "hexes": 994,
+    "topDecile": 994,
     "pass": true
   },
   "Washington DC": {
-    "hexes": 190,
-    "topDecile": 186,
+    "hexes": 1335,
+    "topDecile": 1307,
     "pass": true
   },
   "Chicago": {
-    "hexes": 103,
-    "topDecile": 102,
+    "hexes": 736,
+    "topDecile": 735,
     "pass": true
   },
   "Minneapolis": {
-    "hexes": 178,
-    "topDecile": 177,
+    "hexes": 1273,
+    "topDecile": 1266,
     "pass": true
   },
   "Rural North Dakota": {
-    "hexes": 1856,
-    "medianPercentile": 12.88,
+    "hexes": 13021,
+    "medianPercentile": 12.92,
     "pass": true
   },
   "Mississippi Delta": {
-    "hexes": 439,
-    "medianPercentile": 17.07,
+    "hexes": 3091,
+    "medianPercentile": 16.83,
     "pass": true
   },
   "Asheville": {
-    "hexes": 56,
-    "medianPercentile": 96.87,
+    "hexes": 399,
+    "medianPercentile": 96.32,
     "pass": true
   },
   "Ozarks": {
-    "hexes": 887,
-    "medianPercentile": 84.78,
+    "hexes": 6191,
+    "medianPercentile": 86.13,
     "pass": true
   },
   "Houston": {
-    "hexes": 175,
-    "medianPercentile": 8.05,
+    "hexes": 1235,
+    "medianPercentile": 9.28,
     "pass": true
   },
   "Florida": {
-    "hexes": 4501,
-    "medianPercentile": 8.04,
+    "hexes": 31439,
+    "medianPercentile": 8.45,
     "pass": true
   },
   "Boston walkability": {
-    "hexes": 6,
-    "medianEpaIndex": 14.67,
-    "medianWalkabilityScore": 71.93,
-    "ruralNDMedianEpaIndex": 4.44,
+    "hexes": 32,
+    "medianEpaIndex": 15.3,
+    "medianWalkabilityScore": 75.28,
+    "ruralNDMedianEpaIndex": 4.41,
     "pass": true
   },
   "New York walkability": {
-    "hexes": 7,
-    "medianEpaIndex": 14.23,
-    "medianWalkabilityScore": 69.64,
-    "ruralNDMedianEpaIndex": 4.44,
+    "hexes": 37,
+    "medianEpaIndex": 14.48,
+    "medianWalkabilityScore": 70.97,
+    "ruralNDMedianEpaIndex": 4.41,
     "pass": true
   },
   "Washington DC walkability": {
-    "hexes": 4,
-    "medianEpaIndex": 14.02,
-    "medianWalkabilityScore": 68.51,
-    "ruralNDMedianEpaIndex": 4.44,
+    "hexes": 41,
+    "medianEpaIndex": 14.56,
+    "medianWalkabilityScore": 71.38,
+    "ruralNDMedianEpaIndex": 4.41,
     "pass": true
   },
   "Chicago walkability": {
-    "hexes": 3,
-    "medianEpaIndex": 15.95,
-    "medianWalkabilityScore": 78.7,
-    "ruralNDMedianEpaIndex": 4.44,
+    "hexes": 24,
+    "medianEpaIndex": 15.7,
+    "medianWalkabilityScore": 77.38,
+    "ruralNDMedianEpaIndex": 4.41,
     "pass": true
   },
   "Minneapolis walkability": {
-    "hexes": 5,
-    "medianEpaIndex": 14.69,
-    "medianWalkabilityScore": 72.03,
-    "ruralNDMedianEpaIndex": 4.44,
+    "hexes": 39,
+    "medianEpaIndex": 14.6,
+    "medianWalkabilityScore": 71.57,
+    "ruralNDMedianEpaIndex": 4.41,
     "pass": true
   }
 }
