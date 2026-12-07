@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { latLngToCell, cellToBoundary } from 'h3-js'
 import {
   calculate,
+  stateMask,
   defaults,
   contributions,
   layerCount,
@@ -287,4 +288,43 @@ test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
     walk.walkMinimum = Math.round(score * 10 + 1) / 10
     assert.equal(calculate(values, p).scores[i], -1)
   }
+})
+
+test('state exclusions use the hex county, stack with walkability and preserve scores', () => {
+  const county = new Uint16Array(grid.buffer, grid.byteOffset + 18 * n, n)
+  const excluded = new Set(['OH', 'NY'])
+  const mask = stateMask(county, labels.counties, excluded)
+  const prefs = defaults()
+  prefs[walkabilityLayer].required = true
+  prefs[walkabilityLayer].walkMinimum = 60
+  const original = calculate(values, prefs)
+  const filtered = calculate(values, prefs, mask)
+  assert.equal(mask[lookup('Ludlow', 'KY')], 0)
+  assert.equal(filtered.scores[lookup('Columbus', 'OH')], -1)
+  const included = []
+  for (let i = 0; i < n; i++) {
+    const hidden = excluded.has(labels.counties[county[i]][1])
+    assert.equal(filtered.scores[i], hidden ? -1 : original.scores[i])
+    if (!hidden && original.scores[i] >= 0) included.push(i)
+  }
+  assert.equal(filtered.count, included.length)
+  assert.deepEqual(
+    filtered.top,
+    included
+      .sort((a, b) => original.scores[b] - original.scores[a])
+      .slice(0, 25),
+  )
+  assert.equal(stateMask(county, labels.counties, new Set()), undefined)
+  assert.equal(
+    calculate(
+      values,
+      prefs,
+      stateMask(
+        county,
+        labels.counties,
+        new Set(labels.counties.map((c) => c[1])),
+      ),
+    ).count,
+    0,
+  )
 })

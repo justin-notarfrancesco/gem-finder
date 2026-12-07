@@ -25,6 +25,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import {
   calculate,
+  stateMask,
   defaults,
   names,
   layerCount,
@@ -164,7 +165,133 @@ function Filter({
     </div>
   )
 }
+const stateNames: Record<string, string> = {
+  AL: 'Alabama',
+  AR: 'Arkansas',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DC: 'District of Columbia',
+  DE: 'Delaware',
+  FL: 'Florida',
+  GA: 'Georgia',
+  IA: 'Iowa',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  MA: 'Massachusetts',
+  MD: 'Maryland',
+  ME: 'Maine',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MO: 'Missouri',
+  MS: 'Mississippi',
+  MT: 'Montana',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  NE: 'Nebraska',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  VA: 'Virginia',
+  VT: 'Vermont',
+  WI: 'Wisconsin',
+  WV: 'West Virginia',
+  WY: 'Wyoming',
+}
+
+function StateFilter({
+  states,
+  excluded,
+  update,
+}: {
+  states: string[]
+  excluded: Set<string>
+  update: (next: Set<string>) => void
+}) {
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const visible = states.filter(
+    (code) =>
+      code.toLowerCase() === term ||
+      stateNames[code].toLowerCase().includes(term),
+  )
+  return (
+    <details
+      className="states"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setQuery('')
+      }}
+    >
+      <summary>
+        <MapPin size={16} />
+        Exclude states
+        <small>
+          {excluded.size === 0
+            ? 'None'
+            : excluded.size <= 3
+              ? [...excluded].join(', ')
+              : excluded.size + ' excluded'}
+        </small>
+        <ChevronDown size={16} />
+      </summary>
+      <div className="state-options">
+        <div className="row">
+          <button className="link" onClick={() => update(new Set(states))}>
+            Exclude all
+          </button>
+          <button
+            className="link"
+            onClick={() => {
+              update(new Set())
+              setQuery('')
+            }}
+          >
+            Clear exclusions
+          </button>
+        </div>
+        <input
+          type="search"
+          aria-label="Find a state"
+          placeholder="Find a state or abbreviation"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="state-list">
+          {visible.map((code) => (
+            <label key={code}>
+              <input
+                type="checkbox"
+                checked={excluded.has(code)}
+                onChange={(e) => {
+                  const next = new Set(excluded)
+                  if (e.target.checked) next.add(code)
+                  else next.delete(code)
+                  update(next)
+                }}
+              />
+              {stateNames[code]}
+              <small>{code}</small>
+            </label>
+          ))}
+          {!visible.length && <p>No matching states</p>}
+        </div>
+      </div>
+    </details>
+  )
+}
 function Detail({
+  excludedState,
   place,
   g,
   i,
@@ -172,6 +299,7 @@ function Detail({
   result,
   close,
 }: {
+  excludedState: boolean
   place: number
   g: Grid
   i: number
@@ -225,11 +353,14 @@ function Detail({
       </div>
       {score < 0 && (
         <p className="excluded">
-          {!result.total
-            ? 'No active weight.'
-            : missesWalk
-              ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-              : 'Excluded by your must-have filters.'}
+          {excludedState
+            ? stateNames[g.counties[g.county[i]][1]] +
+              ' is excluded by your state filter.'
+            : !result.total
+              ? 'No active weight.'
+              : missesWalk
+                ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                : 'Excluded by your must-have filters.'}
         </p>
       )}
       <div className="breakdown">
@@ -299,6 +430,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           outside place boundaries and names a nearby place in the same county.
           When a town has no hex center inside it, search shows a shared hex
           that overlaps the town in its county. Hexes can cross boundaries.
+        </p>
+        <p>
+          Exclude states hides hexes whose centers fall in the checked states.
+          Scores use the same regional data, including nearby amenities across
+          state lines.
         </p>
         <h3>Six layers, one score</h3>
         <p>
@@ -375,7 +511,26 @@ function App({ g }: { g: Grid }) {
   const [about, setAbout] = useState(false),
     [collapsed, collapse] = useState(false),
     [sheet, setSheet] = useState(false)
-  const result = useMemo(() => calculate(g.values, prefs), [g, prefs])
+  const [excluded, setExcluded] = useState(() => new Set<string>())
+  const states = useMemo(
+    () =>
+      Array.from(
+        new Set(Array.from(new Set(g.county), (i) => g.counties[i][1])),
+      ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
+    [g],
+  )
+  const mask = useMemo(
+    () => stateMask(g.county, g.counties, excluded),
+    [g, excluded],
+  )
+  const result = useMemo(
+    () => calculate(g.values, prefs, mask),
+    [g, prefs, mask],
+  )
+  function reset() {
+    setPrefs(defaults())
+    setExcluded(new Set())
+  }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')
     setPrefs((prev) => prev.map((p, k) => (j === k ? { ...p, ...values } : p)))
@@ -438,11 +593,16 @@ function App({ g }: { g: Grid }) {
             <>
               <div className="section-title row">
                 <h2>Score layers</h2>
-                <button className="link" onClick={() => setPrefs(defaults())}>
+                <button className="link" onClick={reset}>
                   <RotateCcw size={14} />
                   Reset
                 </button>
               </div>
+              <StateFilter
+                states={states}
+                excluded={excluded}
+                update={setExcluded}
+              />
               {prefs.map((p, j) => (
                 <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
               ))}
@@ -509,6 +669,7 @@ function App({ g }: { g: Grid }) {
         {selected >= 0 && (
           <Detail
             key={selected}
+            excludedState={!!mask?.[selected]}
             place={place}
             g={g}
             i={selected}
@@ -524,12 +685,15 @@ function App({ g }: { g: Grid }) {
             </strong>
             <span>
               {result.total
-                ? prefs[walkabilityLayer].on && prefs[walkabilityLayer].required
-                  ? 'Try lowering the walkability minimum.'
-                  : 'Try removing a must-have filter.'
+                ? excluded.size
+                  ? 'Try including more states or relaxing other filters.'
+                  : prefs[walkabilityLayer].on &&
+                      prefs[walkabilityLayer].required
+                    ? 'Try lowering the walkability minimum.'
+                    : 'Try removing a must-have filter.'
                 : 'Turn on a layer and set its weight above zero.'}
             </span>
-            <button className="link" onClick={() => setPrefs(defaults())}>
+            <button className="link" onClick={reset}>
               Reset filters
             </button>
           </div>

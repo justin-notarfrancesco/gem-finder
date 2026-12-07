@@ -39,7 +39,22 @@ export type Result = {
   count: number
   total: number
 }
-export function calculate(values: Float32Array, prefs: Preference[]): Result {
+export function stateMask(
+  county: Uint16Array,
+  counties: [string, string][],
+  excluded: Set<string>,
+) {
+  if (!excluded.size) return undefined
+  const skip = Uint8Array.from(counties, ([, code]) =>
+    Number(excluded.has(code)),
+  )
+  return Uint8Array.from(county, (i) => skip[i])
+}
+export function calculate(
+  values: Float32Array,
+  prefs: Preference[],
+  excluded?: Uint8Array,
+): Result {
   const n = values.length / layerCount,
     scores = new Float32Array(n)
   const weights = prefs.map((p) => (p.on ? p.weight : 0))
@@ -49,6 +64,7 @@ export function calculate(values: Float32Array, prefs: Preference[]): Result {
   let count = 0
   if (total)
     outer: for (let i = 0; i < n; i++) {
+      if (excluded?.[i]) continue
       let sum = 0
       for (let j = 0; j < layerCount; j++) {
         const value = values[layerCount * i + j]
