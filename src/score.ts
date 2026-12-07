@@ -1,0 +1,97 @@
+export type Preference = { on: boolean; weight: number; required: boolean }
+export const names = [
+  'Trader Joe’s',
+  'Target',
+  'Libraries',
+  'Coffee shops',
+  'Terrain variability',
+]
+export const defaults = (): Preference[] =>
+  names.map(() => ({ on: true, weight: 3, required: false }))
+export type Result = {
+  scores: Float32Array
+  top: number[]
+  count: number
+  total: number
+}
+export function calculate(values: Float32Array, prefs: Preference[]): Result {
+  const n = values.length / 5,
+    scores = new Float32Array(n)
+  const weights = prefs.map((p) => (p.on ? p.weight : 0))
+  const required = prefs.map((p) => p.on && p.required)
+  const total = weights.reduce((a, b) => a + b, 0)
+  const top: number[] = []
+  scores.fill(-1)
+  let count = 0
+  if (total)
+    outer: for (let i = 0; i < n; i++) {
+      let sum = 0
+      for (let j = 0; j < 5; j++) {
+        const value = values[5 * i + j]
+        if (required[j] && value < 0.5) continue outer
+        sum += weights[j] * value
+      }
+      scores[i] = (100 * sum) / total
+      count++
+      if (top.length === 25 && scores[i] <= scores[top[24]]) continue
+      let rank = top.length
+      while (rank > 0 && scores[i] > scores[top[rank - 1]]) rank--
+      top.splice(rank, 0, i)
+      if (top.length > 25) top.pop()
+    }
+  return { scores, top, count, total }
+}
+export const palette = [
+  '#f0e6bb',
+  '#d7e4a9',
+  '#a7d99e',
+  '#72c998',
+  '#3eb488',
+  '#149877',
+  '#007961',
+  '#005d50',
+  '#003e38',
+]
+export type RGBA = [number, number, number, number]
+export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
+  const p = (i * (palette.length - 1)) / 1000,
+    k = Math.min(Math.floor(p), palette.length - 2)
+  return [
+    ...[1, 3, 5].map((j) => {
+      const a = parseInt(palette[k].slice(j, j + 2), 16),
+        b = parseInt(palette[k + 1].slice(j, j + 2), 16)
+      return Math.round(a + (b - a) * (p - k))
+    }),
+    235,
+  ] as RGBA
+})
+export function rawText(value: number, j: number) {
+  if (value < 0) return j < 2 ? '>100 mi' : 'No data'
+  if (j < 2) return value.toFixed(1) + ' mi'
+  if (j === 4) return value.toFixed(1) + ' m'
+  return String(value)
+}
+
+// Distribute tenths left by rounding so the visible point values sum to the visible total.
+export function contributions(
+  values: Float32Array,
+  i: number,
+  prefs: Preference[],
+  total: number,
+  score: number,
+) {
+  const exact = prefs.map((p, j) =>
+    p.on && total ? (1000 * p.weight * values[i * 5 + j]) / total : 0,
+  )
+  const points = exact.map(Math.floor)
+  const target =
+    score >= 0
+      ? Math.round(score * 10)
+      : Math.round(exact.reduce((a, b) => a + b, 0))
+  const order = exact
+    .map((v, k) => ({ k, part: v - points[k] }))
+    .sort((a, b) => b.part - a.part)
+  const remaining = target - points.reduce((a, b) => a + b, 0)
+  for (let k = 0; k < remaining; k++) points[order[k].k]++
+  return points.map((v) => v / 10)
+}

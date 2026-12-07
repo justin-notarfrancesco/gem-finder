@@ -1,0 +1,475 @@
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Apple,
+  BookOpen,
+  Check,
+  Coffee,
+  Mountain,
+  Target as Bullseye,
+  SlidersHorizontal,
+  Trophy,
+  RotateCcw,
+  PanelLeftClose,
+  Info,
+  X,
+  MapPin,
+  Hexagon,
+  ChevronRight,
+  ChevronDown,
+} from 'lucide-react'
+import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/manrope'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import './styles.css'
+import {
+  calculate,
+  defaults,
+  names,
+  rawText,
+  contributions,
+  type Preference,
+  type Result,
+} from './score'
+import { load, type Grid, label, county } from './data'
+import MapView, { type Target } from './MapView'
+
+const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain]
+const descriptions = [
+  'Miles to the nearest Trader Joe’s',
+  'Miles to the nearest Target',
+  'Libraries within 5 miles',
+  'Coffee shops within 5 miles',
+  'Elevation standard deviation in meters',
+]
+function LayerIcon({ j }: { j: number }) {
+  const Icon = icons[j]
+  return (
+    <span className={'layer-icon tone-' + j}>
+      <Icon size={19} strokeWidth={2} />
+    </span>
+  )
+}
+function Filter({
+  j,
+  p,
+  change,
+}: {
+  j: number
+  p: Preference
+  change: (v: Partial<Preference>) => void
+}) {
+  return (
+    <div className={'filter ' + (p.on ? '' : 'off')}>
+      <div className="row">
+        <div className="layer-title" title={descriptions[j]}>
+          <LayerIcon j={j} />
+          <strong>{names[j]}</strong>
+        </div>
+        <button
+          aria-label={names[j]}
+          className="switch"
+          role="switch"
+          aria-checked={p.on}
+          onClick={() => change({ on: !p.on })}
+        >
+          <span />
+        </button>
+      </div>
+      <div className="weight">
+        <label htmlFor={'weight-' + j}>Weight</label>
+        <input
+          id={'weight-' + j}
+          aria-label={names[j] + ' weight'}
+          type="range"
+          min={0}
+          max={5}
+          step={1}
+          value={p.weight}
+          disabled={!p.on}
+          style={{ '--pct': p.weight * 20 + '%' } as CSSProperties}
+          onChange={(e) => change({ weight: +e.target.value })}
+        />
+        <output>{p.weight}</output>
+      </div>
+      <label
+        className="must"
+        title="Only include hexes at or above the regional 50th percentile"
+      >
+        <input
+          type="checkbox"
+          aria-label={names[j] + ' must have'}
+          disabled={!p.on}
+          checked={p.required}
+          onChange={(e) => change({ required: e.target.checked })}
+        />
+        <span>
+          <Check size={13} strokeWidth={3} />
+        </span>
+        Must have
+      </label>
+    </div>
+  )
+}
+function Detail({
+  g,
+  i,
+  prefs,
+  result,
+  close,
+}: {
+  g: Grid
+  i: number
+  prefs: Preference[]
+  result: Result
+  close: () => void
+}) {
+  const score = result.scores[i]
+  const pts = contributions(g.values, i, prefs, result.total, score)
+  return (
+    <aside className="details floating" aria-label="Hex details">
+      <div className="row detail-top">
+        <div>
+          <h2>{label(g, i)}</h2>
+          <p>
+            <MapPin size={14} />
+            {county(g, i)}
+          </p>
+        </div>
+        <button className="icon" aria-label="Close details" onClick={close}>
+          <X size={20} />
+        </button>
+      </div>
+      <div className="scoreline">
+        <strong>Gem score</strong>
+        <div>
+          <b>{score >= 0 ? score.toFixed(1) : '—'}</b> / 100
+        </div>
+      </div>
+      {score < 0 && (
+        <p className="excluded">
+          {!result.total
+            ? 'No active weight.'
+            : 'Excluded by your must-have filters.'}
+        </p>
+      )}
+      <div className="breakdown">
+        <div className="head">
+          <span>Layer</span>
+          <span>Raw value</span>
+          <span>0–1 score</span>
+          <span>Points</span>
+        </div>
+        {prefs.map((p, j) => (
+          <div
+            className={!p.on ? 'disabled' : ''}
+            key={j}
+            title={descriptions[j]}
+          >
+            <span>{j === 4 ? 'Terrain' : names[j]}</span>
+            <span>{rawText(g.raw[i * 5 + j], j)}</span>
+            <span
+              className={
+                p.on && p.required && g.values[i * 5 + j] < 0.5 ? 'miss' : ''
+              }
+            >
+              {g.values[i * 5 + j].toFixed(3)}
+            </span>
+            <b>{!p.on ? 'Off' : pts[j].toFixed(1)}</b>
+          </div>
+        ))}
+      </div>
+      <div className="detail-id">H3 · {g.ids[i].toString(16)}</div>
+    </aside>
+  )
+}
+function About({ g, close }: { g: Grid; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    ref.current!.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === ref.current) ref.current.close()
+      }}
+    >
+      <article>
+        <div className="row">
+          <h2>How Gem Finder works</h2>
+          <button
+            className="icon"
+            onClick={() => ref.current!.close()}
+            aria-label="Close about"
+          >
+            <X size={21} />
+          </button>
+        </div>
+        <p>
+          Each of the {g.n.toLocaleString('en-US')} hexes has its center on US
+          land observing Central or Eastern time. The place name is the nearest
+          Census place by location point. The county contains the center and may
+          be across a state line from that place. Each score compares that hex
+          with the entire region, even when you filter the map.
+        </p>
+        <h3>Five layers, one score</h3>
+        <p>
+          Store distances are straight-line miles from the hex center. Libraries
+          and coffee shops are counts within five miles. Terrain measures the
+          standard deviation of elevation in meters inside the hex.
+        </p>
+        <p>
+          Closer stores, more amenities and hillier terrain earn higher
+          percentiles. Ties share their average rank. The Gem score is the
+          weighted average of active layer scores multiplied by 100.
+        </p>
+        <h3>Must have</h3>
+        <p>
+          A checked layer requires a score of at least 0.5, even at weight zero.
+          Turning the layer off also pauses its filter. Gray areas outside the
+          grid and filtered hexes are unscored.
+        </p>
+        <h3>Coverage and sources</h3>
+        <p>
+          No store within 100 miles, no nearby amenities or missing terrain
+          earns zero for that layer. Directory coverage varies. A zero count
+          means no matching location in the data.
+        </p>
+        <p>
+          H3 resolution {g.res} ·{' '}
+          <a href="https://github.com/evansiroky/timezone-boundary-builder">
+            Time zone boundaries
+          </a>{' '}
+          ·{' '}
+          <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">
+            US Census
+          </a>{' '}
+          ·{' '}
+          <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>{' '}
+          (November 2026) ·{' '}
+          <a href="https://www.openstreetmap.org/copyright">
+            OpenStreetMap contributors
+          </a>{' '}
+          · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> ·{' '}
+          <a href="https://www.naturalearthdata.com/">Natural Earth</a>
+        </p>
+      </article>
+    </dialog>
+  )
+}
+function App({ g }: { g: Grid }) {
+  const [prefs, setPrefs] = useState(defaults),
+    [tab, setTab] = useState<'filters' | 'top'>('filters')
+  const [selected, select] = useState(-1),
+    [target, setTarget] = useState<Target | null>(null)
+  const [about, setAbout] = useState(false),
+    [collapsed, collapse] = useState(false),
+    [sheet, setSheet] = useState(false)
+  const result = useMemo(() => calculate(g.values, prefs), [g, prefs])
+  function change(j: number, values: Partial<Preference>) {
+    performance.mark('filter-input')
+    setPrefs((prev) => prev.map((p, k) => (j === k ? { ...p, ...values } : p)))
+  }
+  function choose(i: number, zoom = false) {
+    select(i)
+    setSheet(false)
+    if (i >= 0 && zoom) setTarget({ i })
+  }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !about) {
+        select(-1)
+        setSheet(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [about])
+  return (
+    <main
+      className={(collapsed ? 'collapsed ' : '') + (sheet ? 'sheet-open' : '')}
+    >
+      <aside className="sidebar" aria-label="Gem Finder controls">
+        <header>
+          <div className="brand">
+            <img src="/gem.svg" alt="" width={37} height={34} />
+            <h1>Gem Finder</h1>
+          </div>
+          <button
+            className="icon hide-side"
+            aria-label="Collapse sidebar"
+            onClick={() => collapse(true)}
+          >
+            <PanelLeftClose size={19} />
+          </button>
+          <button
+            className="icon close-sheet"
+            aria-label="Close filters"
+            onClick={() => setSheet(false)}
+          >
+            <ChevronDown />
+          </button>
+        </header>
+        <nav>
+          {(['filters', 'top'] as const).map((key, j) => (
+            <button
+              key={key}
+              aria-pressed={tab === key}
+              onClick={() => setTab(key)}
+            >
+              {j ? <Trophy size={17} /> : <SlidersHorizontal size={17} />}
+              {j ? 'Top 25' : 'Filters'}
+            </button>
+          ))}
+        </nav>
+        <div className="scroll" key={tab}>
+          {tab === 'filters' ? (
+            <>
+              <div className="section-title row">
+                <h2>Score layers</h2>
+                <button className="link" onClick={() => setPrefs(defaults())}>
+                  <RotateCcw size={14} />
+                  Reset
+                </button>
+              </div>
+              {prefs.map((p, j) => (
+                <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
+              ))}
+            </>
+          ) : (
+            <>
+              <div className="section-title row">
+                <h2>Top 25 hexes</h2>
+                <span className="muted">Gem score</span>
+              </div>
+              <ol>
+                {result.top.map((i, k) => (
+                  <li key={i}>
+                    <button
+                      onClick={() => choose(i, true)}
+                      className={selected === i ? 'chosen' : ''}
+                    >
+                      <span className="rank">{k + 1}</span>
+                      <span className="place">
+                        <strong>{label(g, i)}</strong>
+                        <small>{county(g, i)}</small>
+                      </span>
+                      <b>{result.scores[i].toFixed(1)}</b>
+                      <ChevronRight size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
+        <footer>
+          <div>
+            <Hexagon size={17} />
+            <strong>{result.count.toLocaleString('en-US')}</strong> matching
+            hexes
+          </div>
+          <button
+            className="icon"
+            title="About the data"
+            aria-label="About the data"
+            onClick={() => setAbout(true)}
+          >
+            <Info size={18} />
+          </button>
+        </footer>
+      </aside>
+      <div className="workspace">
+        <MapView
+          grid={g}
+          result={result}
+          selection={selected}
+          target={target}
+          choose={choose}
+          about={() => setAbout(true)}
+          collapsed={collapsed}
+          expand={() => collapse(false)}
+        />
+        {selected >= 0 && (
+          <Detail
+            g={g}
+            i={selected}
+            prefs={prefs}
+            result={result}
+            close={() => select(-1)}
+          />
+        )}
+        {!result.count && (
+          <div className="notice floating">
+            <strong>
+              {result.total ? 'No matching hexes' : 'No active weights'}
+            </strong>
+            <span>
+              {result.total
+                ? 'Try removing a must-have filter.'
+                : 'Turn on a layer and set its weight above zero.'}
+            </span>
+            <button className="link" onClick={() => setPrefs(defaults())}>
+              Reset filters
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="mobilebar">
+        <div className="brand">
+          <img src="/gem.svg" width={28} alt="" />
+          Gem Finder
+        </div>
+        <button
+          onClick={() => {
+            setTab('filters')
+            setSheet(true)
+          }}
+        >
+          <SlidersHorizontal size={16} />
+          Filters
+        </button>
+        <button
+          onClick={() => {
+            setTab('top')
+            setSheet(true)
+          }}
+        >
+          <Trophy size={16} />
+          Top 25
+        </button>
+      </div>
+      {sheet && (
+        <button
+          className="veil"
+          aria-label="Dismiss panel"
+          onClick={() => setSheet(false)}
+        />
+      )}
+      {about && <About g={g} close={() => setAbout(false)} />}
+    </main>
+  )
+}
+const root = createRoot(document.getElementById('root')!)
+root.render(
+  <div className="splash">
+    <img src="/gem.svg" width={46} alt="" />
+    <h1>Gem Finder</h1>
+    <p>Loading the regional map…</p>
+  </div>,
+)
+load()
+  .then((g) => root.render(<App g={g} />))
+  .catch((e) =>
+    root.render(
+      <div className="splash">
+        <h1>Gem Finder</h1>
+        <p>Couldn't load the map data. {e.message}</p>
+        <button className="link" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </div>,
+    ),
+  )

@@ -1,0 +1,24 @@
+"""Run from the project root. Each upstream download is cached independently."""
+
+from grid import make_grid
+from basemap import generate
+from geometry import geometry
+from places import extract
+from directories import inventory
+from osm import fetch
+from metrics import amenities, export
+from terrain import terrain
+from acceptance import test
+
+if __name__ == "__main__":
+    make_grid()
+    generate()
+    geometry()
+    extract()
+    inventory()
+    fetch()
+    amenities()
+    terrain()
+    export()
+    if not test():
+        raise SystemExit("Review the geographic acceptance report before publishing.")

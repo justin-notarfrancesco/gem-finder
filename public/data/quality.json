@@ -1,0 +1,90 @@
+{
+  "cells": 122271,
+  "venues": [
+    381,
+    1605,
+    23885,
+    58612
+  ],
+  "elevationSamples": 6063026289,
+  "sourceTilesUnavailable": [
+    "n41w072",
+    "n43w070"
+  ],
+  "over100miOrMissing": [
+    41709,
+    4737,
+    0,
+    0,
+    0
+  ],
+  "zeroCounts": [
+    73893,
+    84368
+  ],
+  "rawQuartiles": [
+    [
+      0.184,
+      29.609,
+      48.851,
+      70.234,
+      99.998
+    ],
+    [
+      0.05,
+      17.154,
+      30.348,
+      47.116,
+      99.994
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      245.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1809.0
+    ],
+    [
+      0.0,
+      6.186,
+      11.603,
+      20.236,
+      396.715
+    ]
+  ],
+  "directoryCheck": {
+    "Target": {
+      "checked": 856,
+      "unmatched": [
+        [
+          "Albertville",
+          "al",
+          34.1
+        ],
+        [
+          "Findlay",
+          "oh",
+          33.1
+        ],
+        [
+          "Hermitage",
+          "pa",
+          16.3
+        ]
+      ],
+      "not_geocoded": 147
+    },
+    "Trader Joe's": {
+      "checked": 252,
+      "unmatched": [],
+      "not_geocoded": 44
+    }
+  }
+}

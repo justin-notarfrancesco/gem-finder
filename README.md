@@ -1,0 +1,67 @@
+# Gem Finder
+
+Gem Finder compares 122,271 H3 cells across US land on Central and Eastern time. All scoring, filtering, place search and ranking run in the browser. No application accounts, API keys or database are needed.
+
+## Run and test
+
+Use Node 24 and npm. The prepared data is already included.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+Open the URL printed by Vite. Serve the build output over HTTP at the site root. WebGL 2 is required. Zooming to street level requests ordinary map tiles from OpenStreetMap. Regional cartography, fonts, boundaries, search and metrics are bundled. No slider or checkbox makes a data request. The private hosted copy uses the hosting service's owner access check.
+
+## How to use it
+
+- Pick a place in search, click a hex or select a result in Top 25. Each row names the nearest Census place and the county containing the hex center. In border areas, they can be in different states.
+- A layer starts at weight 3. Turn it off to suspend its weight and its must-have requirement. Weight zero preserves the requirement. All checked, enabled layers must independently score at least 0.5. If all active weights are zero, the UI shows no ranking.
+- Hover over a hex for a quick score. Use the frame button to fit the region or the layers button to change opacity and regional labels. On phones the controls open in a bottom sheet.
+- In development, the browser console reports the time from each filter input to the next MapLibre render following the color update. This includes scoring, ranking and issuing the map draw, and excludes initial downloads and display hardware latency.
+
+## Data and method
+
+The grid uses the current-time grouping in [Timezone Boundary Builder 2026f](https://github.com/evansiroky/timezone-boundary-builder/releases/tag/2026f) intersected by center with [2024 Census county cartographic boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html). This includes Detroit, Indianapolis and the other US subzones following the same clocks. Coastal hexes may extend over water. [2024 Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) internal points represent cities, towns and census-designated places. A place point is an approximation of its center.
+
+The five columns in the following order are stored as raw values and then as normalized scores in the binary data. Distances use a spherical great-circle model with a mean Earth radius of 3,958.7613 miles. Venues are collected beyond the time zone boundary to prevent artificial edge effects.
+
+| Layer | Raw metric | Better |
+| --- | --- | --- |
+| Trader Joe's | Miles to nearest store, capped at 100 | Closer |
+| Target | Miles to nearest store, capped at 100 | Closer |
+| Libraries | Library points within 5 miles, including institutional libraries | More |
+| Coffee shops | Coffee shop points within 5 miles, including coffee-focused cafés | More |
+| Terrain | Population standard deviation of valid elevation samples in the hex, in meters | Higher |
+
+Store locations combine [OpenStreetMap](https://www.openstreetmap.org/copyright) brand and shop tags retrieved December 6, 2026 with [Overture Places](https://docs.overturemaps.org/guides/places/) release 2026-11-18.0. The chain directories ([Target](https://www.target.com/store-locator/store-directory), [Trader Joe's](https://locations.traderjoes.com/)) are checked at city level within 15 miles of matched Census points. The audit covers 77 directory pages. Cities without a matching point or outside the audit bounds are reported separately. Four additional Target locations had official coordinates and hours. Three listings had no hours and were left out of the supplemental set. See the generated quality report for details. This is a coverage check, not an exhaustive certification of open stores.
+
+Libraries and coffee shops use Overture US records with confidence at least 0.65 and open or unknown status. The library category excludes Little Free Library boxes by name. Coffee shops include the coffee_shop category and cafés with coffee-specific names. Duplicate chain points within 450 m are collapsed. Other venues with a matching normalized name merge within 120 m. Very close pairs also merge within 45 m for libraries or 18 m for coffee shops. This can miss individual venues or retain stale listings, especially in dense neighborhoods.
+
+Terrain uses [USGS 3DEP one arc-second elevation](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services) retrieved December 6, 2026. The pipeline rasterizes hex boundaries on each source tile, removes tile overlaps, excludes nodata, then aggregates sample count, sum and sum of squares across tile seams. The grid is approximately 30 m north–south. Source survey dates vary. A tile with no available raster is reported separately. A hex with no valid samples is marked missing.
+
+For each layer, sort from worst to best across the entire region and use (average tied rank − 1) / (N − 1). Distances are inverted. No store within 100 miles, zero nearby amenities and missing elevation receive exactly zero. Negative raw values denote missing measurements or out-of-range stores. A venue count of zero means no qualifying records in this snapshot. Weights never change these regional percentiles. The Gem score is 100 times the sum of weighted scores divided by the sum of enabled weights. Ties in the Top 25 break by ascending H3 ID. Displayed points use largest-remainder rounding to total the displayed score.
+
+## Regenerate the data
+
+The data build was run with Python 3.9.6 on macOS arm64. Install the pinned Python dependencies in a virtual environment. The first run needs several gigabytes of network transfers. Temporary elevation tiles are processed in memory and per-tile statistics are cached on disk.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/build_data.py
+.venv/bin/python scripts/acceptance.py
+npm test
+```
+
+Change only RESOLUTION in [the grid builder](scripts/grid.py) and rerun the pipeline to change the resolution. A finer grid increases memory, build time and browser cost. The pipeline prints the exact count and writes the resolution, vertex count and coordinate scale into the grid manifest. Run from the project root. The ignored cache allows interrupted downloads to resume. To refresh live inputs, move the existing cache aside first. Upstream data and store pages change. Overture rotates old releases, so when a snapshot expires, select a compatible release in the places reader and start with a fresh cache. The bundled files preserve this version independently of upstream availability.
+
+The [quality report](public/data/quality.json) contains counts, raw quartiles, elevation coverage and directory discrepancies. The [acceptance report](public/data/acceptance.json) records reproducible geographic tests. Suburbs use the 8–30 mile ring around each named city and require at least one hex in the top decile of the regional rank of mean store percentiles. Rural North Dakota and the Mississippi Delta use the medians across the fixed county samples listed in [the acceptance test](scripts/acceptance.py). Terrain checks use medians within 15 miles of Asheville, 30 miles of Houston, a pair of 45-mile Ozarks samples near Jasper and Eminence, and the full Florida state sample.
+
+## Credits
+
+MapLibre GL JS and deck.gl render the map. [Natural Earth](https://www.naturalearthdata.com/) provides public domain regional cartography. Street tiles and OpenStreetMap-derived data are © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Timezone Boundary Builder data is ODbL. [Overture attribution and data licensing](https://docs.overturemaps.org/attribution/) apply to the Places snapshot and its underlying providers. Census and USGS data are public domain. The bundled fonts are DM Sans and Manrope from Fontsource.

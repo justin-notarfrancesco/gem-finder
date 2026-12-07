@@ -1,0 +1,57 @@
+{
+  "Boston": {
+    "hexes": 144,
+    "topDecile": 143,
+    "pass": true
+  },
+  "New York": {
+    "hexes": 139,
+    "topDecile": 139,
+    "pass": true
+  },
+  "Washington DC": {
+    "hexes": 190,
+    "topDecile": 186,
+    "pass": true
+  },
+  "Chicago": {
+    "hexes": 103,
+    "topDecile": 102,
+    "pass": true
+  },
+  "Minneapolis": {
+    "hexes": 178,
+    "topDecile": 177,
+    "pass": true
+  },
+  "Rural North Dakota": {
+    "hexes": 1856,
+    "medianPercentile": 12.88,
+    "pass": true
+  },
+  "Mississippi Delta": {
+    "hexes": 439,
+    "medianPercentile": 17.07,
+    "pass": true
+  },
+  "Asheville": {
+    "hexes": 56,
+    "medianPercentile": 96.87,
+    "pass": true
+  },
+  "Ozarks": {
+    "hexes": 887,
+    "medianPercentile": 84.78,
+    "pass": true
+  },
+  "Houston": {
+    "hexes": 175,
+    "medianPercentile": 8.05,
+    "pass": true
+  },
+  "Florida": {
+    "hexes": 4501,
+    "medianPercentile": 8.04,
+    "pass": true
+  }
+}
