@@ -53,5 +53,40 @@
     "hexes": 4501,
     "medianPercentile": 8.04,
     "pass": true
+  },
+  "Boston walkability": {
+    "hexes": 6,
+    "medianEpaIndex": 14.67,
+    "medianPercentile": 99.94,
+    "ruralNDMedianEpaIndex": 4.44,
+    "pass": true
+  },
+  "New York walkability": {
+    "hexes": 7,
+    "medianEpaIndex": 14.23,
+    "medianPercentile": 99.9,
+    "ruralNDMedianEpaIndex": 4.44,
+    "pass": true
+  },
+  "Washington DC walkability": {
+    "hexes": 4,
+    "medianEpaIndex": 14.02,
+    "medianPercentile": 99.87,
+    "ruralNDMedianEpaIndex": 4.44,
+    "pass": true
+  },
+  "Chicago walkability": {
+    "hexes": 3,
+    "medianEpaIndex": 15.95,
+    "medianPercentile": 100.0,
+    "ruralNDMedianEpaIndex": 4.44,
+    "pass": true
+  },
+  "Minneapolis walkability": {
+    "hexes": 5,
+    "medianEpaIndex": 14.69,
+    "medianPercentile": 99.94,
+    "ruralNDMedianEpaIndex": 4.44,
+    "pass": true
   }
 }

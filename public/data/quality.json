@@ -1,5 +1,18 @@
 {
   "cells": 122271,
+  "layers": [
+    "traderJoes",
+    "target",
+    "libraries",
+    "coffee",
+    "terrain",
+    "walkability"
+  ],
+  "walkability": {
+    "source": "EPA National Walkability Index 2021",
+    "coveredHexes": 122230,
+    "missingHexes": 41
+  },
   "venues": [
     381,
     1605,
@@ -16,7 +29,8 @@
     4737,
     0,
     0,
-    0
+    0,
+    41
   ],
   "zeroCounts": [
     73893,
@@ -57,6 +71,13 @@
       11.603,
       20.236,
       396.715
+    ],
+    [
+      1.0,
+      3.333,
+      4.215,
+      5.301,
+      16.307
     ]
   ],
   "directoryCheck": {

@@ -1,3 +1,4 @@
+import { layerCount } from './score'
 type Label = [string, string]
 export type Town = [number, string, number, number]
 export type Grid = {
@@ -38,7 +39,12 @@ export async function load(): Promise<Grid> {
     get('cities.bin').then((r) => r.arrayBuffer()),
     get('metrics.bin').then((r) => r.arrayBuffer()),
   ])
-  if (metrics.byteLength !== 40 * n || g.byteLength !== 21 * n + 4 * vertices)
+  const metricCount = layerCount * n
+  const metricBytes = metricCount * Float32Array.BYTES_PER_ELEMENT
+  if (
+    metrics.byteLength !== 2 * metricBytes ||
+    g.byteLength !== 21 * n + 4 * vertices
+  )
     throw Error('Dataset mismatch')
   const ids = new BigUint64Array(g, 0, n),
     xy = new Float32Array(g, 8 * n, 2 * n)
@@ -70,8 +76,8 @@ export async function load(): Promise<Grid> {
     locations: new Float32Array(loc),
     lookup,
     polygons,
-    raw: new Float32Array(metrics, 0, 5 * n),
-    values: new Float32Array(metrics, 20 * n, 5 * n),
+    raw: new Float32Array(metrics, 0, metricCount),
+    values: new Float32Array(metrics, metricBytes, metricCount),
   }
 }
 export const label = (g: Grid, i: number) => g.cities[g.city[i]].join(', ')

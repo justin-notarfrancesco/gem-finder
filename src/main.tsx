@@ -6,6 +6,7 @@ import {
   Check,
   Coffee,
   Mountain,
+  Footprints,
   Target as Bullseye,
   SlidersHorizontal,
   Trophy,
@@ -26,6 +27,7 @@ import {
   calculate,
   defaults,
   names,
+  layerCount,
   rawText,
   contributions,
   type Preference,
@@ -34,13 +36,14 @@ import {
 import { load, type Grid, label, county } from './data'
 import MapView, { type Target } from './MapView'
 
-const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain]
+const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain, Footprints]
 const descriptions = [
   'Miles to the nearest Trader Joe’s',
   'Miles to the nearest Target',
   'Libraries within 5 miles',
   'Coffee shops within 5 miles',
   'Elevation standard deviation in meters',
+  'EPA National Walkability Index, from 1 to 20. Higher is more walkable.',
 ]
 function LayerIcon({ j }: { j: number }) {
   const Icon = icons[j]
@@ -166,14 +169,18 @@ function Detail({
             key={j}
             title={descriptions[j]}
           >
-            <span>{j === 4 ? 'Terrain' : names[j]}</span>
-            <span>{rawText(g.raw[i * 5 + j], j)}</span>
+            <span>
+              {j === 4 ? 'Terrain' : j === 5 ? 'Walkability' : names[j]}
+            </span>
+            <span>{rawText(g.raw[i * layerCount + j], j)}</span>
             <span
               className={
-                p.on && p.required && g.values[i * 5 + j] < 0.5 ? 'miss' : ''
+                p.on && p.required && g.values[i * layerCount + j] < 0.5
+                  ? 'miss'
+                  : ''
               }
             >
-              {g.values[i * 5 + j].toFixed(3)}
+              {g.values[i * layerCount + j].toFixed(3)}
             </span>
             <b>{!p.on ? 'Off' : pts[j].toFixed(1)}</b>
           </div>
@@ -214,28 +221,40 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           be across a state line from that place. Each score compares that hex
           with the entire region, even when you filter the map.
         </p>
-        <h3>Five layers, one score</h3>
+        <h3>Six layers, one score</h3>
         <p>
           Store distances are straight-line miles from the hex center. Libraries
           and coffee shops are counts within five miles. Terrain measures the
           standard deviation of elevation in meters inside the hex.
         </p>
         <p>
-          Closer stores, more amenities and hillier terrain earn higher
-          percentiles. Ties share their average rank. The Gem score is the
-          weighted average of active layer scores multiplied by 100.
+          The{' '}
+          <a href="https://www.epa.gov/smartgrowth/national-walkability-index-user-guide-and-methodology">
+            EPA National Walkability Index
+          </a>{' '}
+          (2021) rates areas from 1 to 20 using street connectivity, land use
+          and access to transit. Each hex averages the overlapping Census block
+          groups by area. Higher values indicate more walkable surroundings.
+        </p>
+        <p>
+          Closer stores, more amenities, hillier terrain and greater walkability
+          earn higher percentiles. Ties share their average rank. The Gem score
+          is the weighted average of active layer scores multiplied by 100.
         </p>
         <h3>Must have</h3>
         <p>
-          A checked layer requires a score of at least 0.5, even at weight zero.
-          Turning the layer off also pauses its filter. Gray areas outside the
-          grid and filtered hexes are unscored.
+          A checked layer must rank at or above the regional median, even at
+          weight zero. For walkability, this compares your hex with all hexes in
+          the region, including rural areas. The cutoff can be well below 10 out
+          of 20 on the EPA scale. Turning the layer off also pauses its filter.
+          Gray areas outside the grid and filtered hexes are unscored.
         </p>
         <h3>Coverage and sources</h3>
         <p>
-          No store within 100 miles, no nearby amenities or missing terrain
-          earns zero for that layer. Directory coverage varies. A zero count
-          means no matching location in the data.
+          A layer scores zero when no store is within 100 miles, no matching
+          amenities are nearby, or terrain or walkability data is missing.
+          Directory coverage varies. A zero count means no matching location in
+          the data.
         </p>
         <p>
           H3 resolution {g.res} ·{' '}

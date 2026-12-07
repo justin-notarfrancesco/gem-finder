@@ -2,19 +2,25 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { latLngToCell, cellToBoundary } from 'h3-js'
-import { calculate, defaults, contributions } from '../src/score.ts'
+import {
+  calculate,
+  defaults,
+  contributions,
+  layerCount,
+  rawText,
+} from '../src/score.ts'
 const data = (name) =>
   readFileSync(new URL('../public/data/' + name, import.meta.url))
 const { count: n, resolution, vertices, scale } = JSON.parse(data('grid.json'))
 const metrics = data('metrics.bin')
 const values = new Float32Array(
   metrics.buffer,
-  metrics.byteOffset + 20 * n,
-  5 * n,
+  metrics.byteOffset + Float32Array.BYTES_PER_ELEMENT * layerCount * n,
+  layerCount * n,
 )
-const raw = new Float32Array(metrics.buffer, metrics.byteOffset, 5 * n)
+const raw = new Float32Array(metrics.buffer, metrics.byteOffset, layerCount * n)
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
-  const sample = Float32Array.of(0, 0.5, 1, 0.5, 0.5, 1, 0.49, 1, 1, 1)
+  const sample = Float32Array.of(0, 0.5, 1, 0.5, 0.5, 0.5, 1, 0.49, 1, 1, 1, 1)
   const p = defaults()
   assert.equal(calculate(sample, p).scores[0], 50)
   p[1].required = true
@@ -71,9 +77,12 @@ test('each H3 center, polygon, and reported extent are consistent', () => {
     assert.ok(!ids.includes(BigInt('0x' + latLngToCell(y, x, resolution))))
 })
 test('all metrics finite, missing rules and monotone regional ranks', () => {
-  assert.equal(metrics.byteLength, 40 * n)
-  for (let j = 0; j < 5; j++) {
-    const ordered = Array.from({ length: n }, (_, i) => i * 5 + j)
+  assert.equal(
+    metrics.byteLength,
+    2 * Float32Array.BYTES_PER_ELEMENT * layerCount * n,
+  )
+  for (let j = 0; j < layerCount; j++) {
+    const ordered = Array.from({ length: n }, (_, i) => i * layerCount + j)
       .filter((k) => raw[k] >= 0)
       .sort((a, b) => raw[a] - raw[b])
     for (let i = 0; i < ordered.length; i++) {
@@ -84,7 +93,7 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
         assert.ok(j < 2 ? values[prev] >= values[k] : values[prev] <= values[k])
       if ((j === 2 || j === 3) && raw[k] === 0) assert.equal(values[k], 0)
     }
-    for (let k = j; k < raw.length; k += 5) {
+    for (let k = j; k < raw.length; k += layerCount) {
       assert.ok(Number.isFinite(raw[k]))
       if (raw[k] < 0) assert.equal(values[k], 0)
     }
@@ -96,7 +105,7 @@ test('Top 25 and rounded points agree with independent totals on real data', () 
   p[4].required = true
   const r = calculate(values, p)
   const all = Array.from({ length: n }, (_, i) => i).filter(
-    (i) => values[5 * i + 4] >= 0.5,
+    (i) => values[layerCount * i + 4] >= 0.5,
   )
   assert.equal(r.count, all.length)
   all.sort((a, b) => r.scores[b] - r.scores[a])
@@ -113,7 +122,7 @@ test('full-grid scoring and ranking under 500 ms', () => {
   const p = defaults(),
     samples = []
   for (let i = 0; i < 30; i++) {
-    p[i % 5].weight = i % 6
+    p[i % layerCount].weight = (i + Math.floor(i / layerCount)) % 6
     const a = performance.now()
     calculate(values, p)
     samples.push(performance.now() - a)
@@ -127,4 +136,40 @@ test('full-grid scoring and ranking under 500 ms', () => {
     'ms',
   )
   assert.ok(samples.at(-1) < 500)
+})
+
+test('EPA walkability controls, missing data, and regional scores', () => {
+  const p = defaults()
+  const j = 5
+  assert.equal(layerCount, 6)
+  assert.ok(p.every((pref) => pref.on && pref.weight === 3 && !pref.required))
+  assert.equal(rawText(-1, j), 'No data')
+  assert.equal(rawText(12.25, j), '12.3/20')
+  p.forEach((v, k) => {
+    v.on = k === j
+  })
+  const only = calculate(values, p)
+  let eligible = 0,
+    covered = 0
+  for (let i = 0; i < n; i++) {
+    const k = i * layerCount + j
+    if (raw[k] >= 0) {
+      assert.ok(raw[k] >= 1 && raw[k] <= 20)
+      covered++
+    } else assert.equal(values[k], 0)
+    if (values[k] >= 0.5) eligible++
+    assert.equal(only.scores[i], Math.fround(values[k] * 100))
+  }
+  assert.ok(covered >= n * 0.99)
+  assert.ok(eligible > 0 && eligible < n)
+  p[j].required = true
+  assert.equal(calculate(values, p).count, eligible)
+  p[0].on = true
+  p[j].weight = 0
+  assert.equal(calculate(values, p).count, eligible)
+  p[j].on = false
+  assert.equal(calculate(values, p).count, n)
+  const quality = JSON.parse(data('quality.json'))
+  assert.equal(quality.walkability.coveredHexes, covered)
+  assert.equal(quality.walkability.missingHexes, n - covered)
 })

@@ -158,7 +158,10 @@ def export(terrain=None):
     assert np.array_equal(terrain["ids"], data["ids"])
     if (terrain["count"] == 0).mean() > 0.01:
         raise ValueError("Incomplete elevation coverage")
-    raw = np.vstack([data["raw"], np.nan_to_num(terrain["std"], nan=-1.0)])
+    walk = np.load(CACHE / "walkability.npz")
+    if not np.array_equal(walk["ids"], data["ids"]):
+        raise ValueError("Walkability does not match the current grid")
+    raw = np.vstack([data["raw"], np.nan_to_num(terrain["std"], nan=-1.0), walk["raw"]])
     scores = np.vstack([rank(x, j < 2) for j, x in enumerate(raw)])
     scores[2:4][raw[2:4] == 0] = 0
     assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0
@@ -167,6 +170,19 @@ def export(terrain=None):
             arr.T.astype("<f4").tofile(f)
     summary = {
         "cells": len(data["ids"]),
+        "layers": [
+            "traderJoes",
+            "target",
+            "libraries",
+            "coffee",
+            "terrain",
+            "walkability",
+        ],
+        "walkability": {
+            "source": "EPA National Walkability Index 2021",
+            "coveredHexes": int(np.sum(walk["raw"] >= 0)),
+            "missingHexes": int(np.sum(walk["raw"] < 0)),
+        },
         "venues": data["counts"].tolist(),
         "elevationSamples": int(terrain["count"].sum()),
         "sourceTilesUnavailable": terrain["unavailable"].tolist(),

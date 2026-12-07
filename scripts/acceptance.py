@@ -56,7 +56,7 @@ ND = {
 def test():
     grid = np.load(CACHE / "grid.npz")
     n = len(grid["ids"])
-    vals = np.fromfile(OUT / "metrics.bin", dtype="<f4").reshape(2, n, 5)[1]
+    raw, vals = np.fromfile(OUT / "metrics.bin", dtype="<f4").reshape(2, n, -1)
     xy = sphere(grid["xy"])
     county_labels = json.loads((OUT / "labels.json").read_text())["counties"]
 
@@ -101,6 +101,21 @@ def test():
             "hexes": len(v),
             "medianPercentile": round(med * 100, 2),
             "pass": bool(med >= limit if high else med <= limit),
+        }
+    # Compare the actual EPA index. The regional median is low because every hex
+    # counts equally, including large rural areas with few residents.
+    rural = area("ND", ND) & (raw[:, 5] >= 1)
+    rural_index = float(np.median(raw[rural, 5]))
+    for city, point in METROS.items():
+        core = within(*point, 5) & (raw[:, 5] >= 1)
+        index = float(np.median(raw[core, 5]))
+        percentile = float(np.median(vals[core, 5]))
+        results[city + " walkability"] = {
+            "hexes": int(core.sum()),
+            "medianEpaIndex": round(index, 2),
+            "medianPercentile": round(percentile * 100, 2),
+            "ruralNDMedianEpaIndex": round(rural_index, 2),
+            "pass": bool(percentile >= 0.9 and index > rural_index),
         }
     print(json.dumps(results, indent=2))
     (OUT / "acceptance.json").write_text(json.dumps(results, indent=2))

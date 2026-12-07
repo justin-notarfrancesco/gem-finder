@@ -5,7 +5,9 @@ export const names = [
   'Libraries',
   'Coffee shops',
   'Terrain variability',
+  'EPA walkability',
 ]
+export const layerCount = names.length
 export const defaults = (): Preference[] =>
   names.map(() => ({ on: true, weight: 3, required: false }))
 export type Result = {
@@ -15,7 +17,7 @@ export type Result = {
   total: number
 }
 export function calculate(values: Float32Array, prefs: Preference[]): Result {
-  const n = values.length / 5,
+  const n = values.length / layerCount,
     scores = new Float32Array(n)
   const weights = prefs.map((p) => (p.on ? p.weight : 0))
   const required = prefs.map((p) => p.on && p.required)
@@ -26,8 +28,8 @@ export function calculate(values: Float32Array, prefs: Preference[]): Result {
   if (total)
     outer: for (let i = 0; i < n; i++) {
       let sum = 0
-      for (let j = 0; j < 5; j++) {
-        const value = values[5 * i + j]
+      for (let j = 0; j < layerCount; j++) {
+        const value = values[layerCount * i + j]
         if (required[j] && value < 0.5) continue outer
         sum += weights[j] * value
       }
@@ -69,6 +71,7 @@ export function rawText(value: number, j: number) {
   if (value < 0) return j < 2 ? '>100 mi' : 'No data'
   if (j < 2) return value.toFixed(1) + ' mi'
   if (j === 4) return value.toFixed(1) + ' m'
+  if (j === 5) return value.toFixed(1) + '/20'
   return String(value)
 }
 
@@ -81,7 +84,7 @@ export function contributions(
   score: number,
 ) {
   const exact = prefs.map((p, j) =>
-    p.on && total ? (1000 * p.weight * values[i * 5 + j]) / total : 0,
+    p.on && total ? (1000 * p.weight * values[i * layerCount + j]) / total : 0,
   )
   const points = exact.map(Math.floor)
   const target =
