@@ -533,7 +533,7 @@ function App({ g }: { g: Grid }) {
       ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
     [g],
   )
-  const [urban, setUrban] = useState(() => urbanDefaults(g.cities))
+  const [urban, setUrban] = useState(urbanDefaults)
   const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
@@ -549,7 +549,7 @@ function App({ g }: { g: Grid }) {
   function reset() {
     setPrefs(defaults())
     setExcluded(new Set())
-    setUrban(urbanDefaults(g.cities))
+    setUrban(urbanDefaults())
   }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')

@@ -331,12 +331,28 @@ test('state exclusions use the hex county, stack with walkability and preserve s
   )
 })
 
-test('urban exclusions cover neighborhoods across borders while preserving outer towns and rankings', () => {
-  const settings = urbanDefaults(labels.cities)
-  assert.deepEqual(
-    settings.cities.map((j) => labels.cities[j][0]),
-    ['Asheville', 'Pittsburgh', 'Cincinnati'],
+test('initial and reset settings exclude no cities', () => {
+  const initial = urbanDefaults()
+  assert.deepEqual(initial.cities, [])
+  assert.equal(exclusions(urban, initial), undefined)
+  initial.cities.push(
+    labels.cities.findIndex(
+      ([name, state]) => name === 'Cincinnati' && state === 'OH',
+    ),
   )
+  assert.equal(exclusions(urban, initial)[lookup('Covington', 'KY')], 2)
+  const reset = urbanDefaults()
+  assert.deepEqual(reset.cities, [])
+  assert.equal(exclusions(urban, reset), undefined)
+})
+
+test('urban exclusions cover neighborhoods across borders while preserving outer towns and rankings', () => {
+  const settings = {
+    ...urbanDefaults(),
+    cities: ['Asheville, NC', 'Pittsburgh, PA', 'Cincinnati, OH'].map((name) =>
+      labels.cities.findIndex((city) => city.join(', ') === name),
+    ),
+  }
   const mask = exclusions(urban, settings)
   const whole = exclusions(urban, { ...settings, distance: 'whole' })
   for (const [city, state] of [
@@ -412,7 +428,7 @@ test('population thresholds use Census urban totals and cover every qualifying a
     [1000000, 32],
   ]) {
     const settings = {
-      ...urbanDefaults(labels.cities),
+      ...urbanDefaults(),
       mode: 'population',
       threshold,
     }

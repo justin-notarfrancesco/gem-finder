@@ -24,12 +24,10 @@ export type UrbanSettings = {
   threshold: number
   distance: 3 | 5 | 10 | 'whole'
 }
-export function urbanDefaults(cities: [string, string][]): UrbanSettings {
+export function urbanDefaults(): UrbanSettings {
   return {
     mode: 'cities',
-    cities: ['Asheville, NC', 'Pittsburgh, PA', 'Cincinnati, OH']
-      .map((name) => cities.findIndex((c) => c.join(', ') === name))
-      .filter((j) => j >= 0),
+    cities: [],
     threshold: 250000,
     distance: 10,
   }
