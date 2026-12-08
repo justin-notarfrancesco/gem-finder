@@ -50,6 +50,22 @@ export function stateMask(
   )
   return Uint8Array.from(county, (i) => skip[i])
 }
+export const airportDefaults = () => ({ enabled: false, miles: 50 })
+
+export function airportMask(
+  tenths: Uint16Array,
+  radius: ReturnType<typeof airportDefaults>,
+  excluded?: Uint8Array,
+) {
+  if (!radius.enabled) return excluded
+  const mask = excluded?.slice() ?? new Uint8Array(tenths.length)
+  const limit = radius.miles * 10
+  for (let i = 0; i < tenths.length; i++) {
+    if (tenths[i] > limit) mask[i] = 1
+  }
+  return mask
+}
+
 export function calculate(
   values: Float32Array,
   prefs: Preference[],

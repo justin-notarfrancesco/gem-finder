@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Apple,
+  Plane,
   BookOpen,
   Check,
   Coffee,
@@ -25,6 +26,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import {
   calculate,
+  airportMask,
+  airportDefaults,
   stateMask,
   defaults,
   names,
@@ -212,6 +215,68 @@ const stateNames: Record<string, string> = {
   WY: 'Wyoming',
 }
 
+function AirportFilter({
+  radius,
+  update,
+}: {
+  radius: ReturnType<typeof airportDefaults>
+  update: (next: ReturnType<typeof airportDefaults>) => void
+}) {
+  const { enabled, miles } = radius
+  return (
+    <div className="states airport">
+      <button
+        className="airport-toggle"
+        role="switch"
+        aria-checked={enabled}
+        onClick={() => update({ ...radius, enabled: !enabled })}
+      >
+        <Plane size={16} />
+        Near a major airport
+        <span className="switch" aria-hidden="true">
+          <span />
+        </span>
+      </button>
+      {enabled && (
+        <div className="walk-minimum">
+          <div className="row">
+            <label htmlFor="airport-radius">Maximum distance</label>
+            <output htmlFor="airport-radius">{miles} mi</output>
+          </div>
+          <input
+            id="airport-radius"
+            type="range"
+            min={5}
+            max={100}
+            step={1}
+            value={miles}
+            aria-valuetext={miles + ' miles'}
+            style={{ '--pct': ((miles - 5) / 95) * 100 + '%' } as CSSProperties}
+            onChange={(e) =>
+              update({ ...radius, miles: e.target.valueAsNumber })
+            }
+          />
+          <div className="walk-presets">
+            {[25, 40, 50, 75, 100].map((value) => (
+              <button
+                key={value}
+                aria-pressed={miles === value}
+                onClick={() => update({ ...radius, miles: value })}
+              >
+                {value} mi
+              </button>
+            ))}
+          </div>
+          <p>
+            Straight-line miles to the nearest FAA passenger hub. Driving times
+            vary.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StateFilter({
   states,
   excluded,
@@ -295,6 +360,7 @@ function StateFilter({
 function Detail({
   excludedState,
   excludedUrban,
+  airportRadius,
   place,
   g,
   i,
@@ -304,6 +370,7 @@ function Detail({
 }: {
   excludedState: boolean
   excludedUrban: boolean
+  airportRadius: ReturnType<typeof airportDefaults>
   place: number
   g: Grid
   i: number
@@ -311,6 +378,10 @@ function Detail({
   result: Result
   close: () => void
 }) {
+  const airport = g.airports[g.nearestAirport[i]]
+  const airportMiles = g.airportTenths[i] / 10
+  const missesAirport =
+    airportRadius.enabled && airportMiles > airportRadius.miles
   const shared = place >= 0 && place !== g.city[i]
   const score = result.scores[i]
   const pts = contributions(g.values, i, prefs, result.total, score)
@@ -355,6 +426,20 @@ function Detail({
             : `${walkPoints(g.values[k]).toFixed(1)} / 100`}
         </strong>
       </div>
+      <div
+        className={'walk-score airport-detail' + (missesAirport ? ' miss' : '')}
+      >
+        <div className="row">
+          <span>
+            <Plane size={16} />
+            Nearest major airport
+          </span>
+          <strong>{airportMiles.toFixed(1)} mi</strong>
+        </div>
+        <p>
+          {airport.name} ({airport.code})
+        </p>
+      </div>
       {score < 0 && (
         <p className="excluded">
           {excludedState
@@ -362,11 +447,13 @@ function Detail({
               ' is excluded by your state filter.'
             : excludedUrban
               ? 'Excluded by your urban area filter.'
-              : !result.total
-                ? 'No active weight.'
-                : missesWalk
-                  ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                  : 'Excluded by your must-have filters.'}
+              : missesAirport
+                ? `Outside your ${airportRadius.miles}-mile airport radius.`
+                : !result.total
+                  ? 'No active weight.'
+                  : missesWalk
+                    ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                    : 'Excluded by your must-have filters.'}
         </p>
       )}
       <div className="breakdown">
@@ -449,6 +536,19 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           area includes every hex that touches the urban area. Population uses
           2020 Census urban area totals and measures from the cities named in
           each qualifying area.
+        </p>
+        <h3>Major airports</h3>
+        <p>
+          Choose a maximum straight-line distance from the hex center to a US
+          passenger hub. This filter uses small, medium and large hubs in the{' '}
+          <a href="https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger/arp-cy2025-commercial-service-enplanements.pdf">
+            FAA’s 2025 passenger rankings
+          </a>{' '}
+          and coordinates from{' '}
+          <a href="https://ourairports.com/data/">OurAirports</a>. Grand Rapids
+          (GRR) qualifies. Rickenbacker (LCK) is a nonhub. Distances are rounded
+          to 0.1 mile. Road routes and traffic can make drives longer than the
+          radius suggests.
         </p>
         <h3>Six layers, one score</h3>
         <p>
@@ -534,6 +634,7 @@ function App({ g }: { g: Grid }) {
     [g],
   )
   const [urban, setUrban] = useState(urbanDefaults)
+  const [airportRadius, setAirportRadius] = useState(airportDefaults)
   const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
@@ -542,14 +643,19 @@ function App({ g }: { g: Grid }) {
     () => exclusions(g.urban, urban, stateFlags),
     [g, urban, stateFlags],
   )
+  const filtered = useMemo(
+    () => airportMask(g.airportTenths, airportRadius, mask),
+    [g, airportRadius, mask],
+  )
   const result = useMemo(
-    () => calculate(g.values, prefs, mask),
-    [g, prefs, mask],
+    () => calculate(g.values, prefs, filtered),
+    [g, prefs, filtered],
   )
   function reset() {
     setPrefs(defaults())
     setExcluded(new Set())
     setUrban(urbanDefaults())
+    setAirportRadius(airportDefaults())
   }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')
@@ -624,6 +730,7 @@ function App({ g }: { g: Grid }) {
                 update={setExcluded}
               />
               <UrbanFilter g={g} settings={urban} update={setUrban} />
+              <AirportFilter radius={airportRadius} update={setAirportRadius} />
               {prefs.map((p, j) => (
                 <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
               ))}
@@ -692,6 +799,7 @@ function App({ g }: { g: Grid }) {
             key={selected}
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
+            airportRadius={airportRadius}
             place={place}
             g={g}
             i={selected}
@@ -707,14 +815,16 @@ function App({ g }: { g: Grid }) {
             </strong>
             <span>
               {result.total
-                ? excluded.size
-                  ? 'Try including more states or relaxing other filters.'
-                  : mask
-                    ? 'Try turning off urban exclusions or relaxing other filters.'
-                    : prefs[walkabilityLayer].on &&
-                        prefs[walkabilityLayer].required
-                      ? 'Try lowering the walkability minimum.'
-                      : 'Try removing a must-have filter.'
+                ? airportRadius.enabled
+                  ? 'Try increasing the airport radius or relaxing other filters.'
+                  : excluded.size
+                    ? 'Try including more states or relaxing other filters.'
+                    : mask
+                      ? 'Try turning off urban exclusions or relaxing other filters.'
+                      : prefs[walkabilityLayer].on &&
+                          prefs[walkabilityLayer].required
+                        ? 'Try lowering the walkability minimum.'
+                        : 'Try removing a must-have filter.'
                 : 'Turn on a layer and set its weight above zero.'}
             </span>
             <button className="link" onClick={reset}>

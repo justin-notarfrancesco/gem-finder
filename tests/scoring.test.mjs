@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 import { latLngToCell, cellToBoundary } from 'h3-js'
 import {
   calculate,
+  airportDefaults,
+  airportMask,
   stateMask,
   defaults,
   contributions,
@@ -451,4 +453,80 @@ test('population thresholds use Census urban totals and cover every qualifying a
     assert.equal(mask[lookup('Asheville', 'NC')], threshold <= 250000 ? 2 : 0)
     assert.equal(mask[lookup('Covington', 'KY')], 2)
   }
+})
+
+const airports = JSON.parse(data('airports.json'))
+const airportData = gunzipSync(data('airports.bin'))
+const tenths = new Uint16Array(airportData.buffer, airportData.byteOffset, n)
+const closest = airportData.subarray(2 * n)
+test('nearest FAA passenger hubs include Grand Rapids and exclude Rickenbacker', () => {
+  assert.equal(airportData.length, 3 * n)
+  assert.equal(airports.find((a) => a.code === 'GRR').hub, 'S')
+  assert.ok(!airports.some((a) => a.code === 'LCK'))
+  assert.ok(airports.every((a) => ['S', 'M', 'L'].includes(a.hub)))
+  assert.equal(airports[closest[lookup('Grand Rapids', 'MI')]].code, 'GRR')
+  const lck = ids.indexOf(
+    BigInt('0x' + latLngToCell(39.8138, -82.9278, resolution)),
+  )
+  assert.equal(airports[closest[lck]].code, 'CMH')
+  assert.ok(tenths[lck] > 100 && tenths[lck] < 160)
+  assert.equal(airports[closest[lookup('Cincinnati', 'OH')]].code, 'CVG')
+  const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
+  const rad = Math.PI / 180
+  for (let i = 0; i < n; i += 1009) {
+    const lon = xy[2 * i],
+      lat = xy[2 * i + 1]
+    const miles = airports.map(({ xy: [x, y] }) => {
+      const h =
+        Math.sin(((lat - y) * rad) / 2) ** 2 +
+        Math.cos(lat * rad) *
+          Math.cos(y * rad) *
+          Math.sin(((lon - x) * rad) / 2) ** 2
+      return 2 * 3958.7613 * Math.asin(Math.sqrt(h))
+    })
+    assert.equal(closest[i], miles.indexOf(Math.min(...miles)))
+    assert.ok(Math.abs(tenths[i] / 10 - miles[closest[i]]) < 0.051)
+  }
+})
+test('airport radius is optional, inclusive and independent of scores and other filters', () => {
+  const radius = { ...airportDefaults(), enabled: true }
+  assert.equal(radius.miles, 50)
+  assert.equal(airportMask(tenths, airportDefaults()), undefined)
+  assert.deepEqual(
+    [...airportMask(Uint16Array.of(499, 500, 501), radius)],
+    [0, 0, 1],
+  )
+  const mask = airportMask(tenths, radius)
+  const result = calculate(values, defaults(), mask)
+  assert.equal(result.count, 261381)
+  assert.equal(result.top.length, 25)
+  assert.ok(result.top.every((i) => tenths[i] <= 500))
+  const full = calculate(values, defaults())
+  assert.ok(
+    result.scores.every(
+      (score, i) => score === (tenths[i] <= 500 ? full.scores[i] : -1),
+    ),
+  )
+  const county = new Uint16Array(grid.buffer, grid.byteOffset + 18 * n, n)
+  const states = stateMask(county, labels.counties, new Set(['KY']))
+  const cities = exclusions(
+    urban,
+    {
+      ...urbanDefaults(),
+      cities: [
+        labels.cities.findIndex((c) => c.join(', ') === 'Grand Rapids, MI'),
+      ],
+    },
+    states,
+  )
+  const combined = airportMask(tenths, radius, cities)
+  assert.equal(combined[lookup('Cincinnati', 'OH')], 0)
+  assert.ok(combined[lookup('Covington', 'KY')])
+  assert.ok(combined[lookup('Grand Rapids', 'MI')])
+  assert.equal(airportMask(tenths, airportDefaults(), cities), cities)
+  const prefs = defaults()
+  Object.assign(prefs[walkabilityLayer], { required: true, walkMinimum: 60 })
+  const ranked = calculate(values, prefs, combined)
+  assert.equal(ranked.top.length, 25)
+  assert.ok(ranked.top.every((i) => !cities[i] && tenths[i] <= 500))
 })

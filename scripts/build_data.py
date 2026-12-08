@@ -1,6 +1,7 @@
 """Run from the project root. Each upstream download is cached independently."""
 
 from grid import make_grid
+from airports import airports
 from urban import urban
 from basemap import generate
 from geometry import geometry
@@ -14,6 +15,7 @@ from acceptance import test
 
 if __name__ == "__main__":
     make_grid()
+    airports()
     urban()
     generate()
     geometry()

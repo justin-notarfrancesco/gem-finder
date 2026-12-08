@@ -2,7 +2,11 @@ import type { UrbanIndex } from './urban'
 import { layerCount } from './score'
 type Label = [string, string]
 export type Town = [number, string, number, number]
+type Airport = { code: string; name: string }
 export type Grid = {
+  airports: Airport[]
+  airportTenths: Uint16Array
+  nearestAirport: Uint8Array
   n: number
   urban: UrbanIndex
   res: number
@@ -53,6 +57,8 @@ export async function load(): Promise<Grid> {
     raw,
     metrics,
     urban,
+    airports,
+    airportData,
   ] = await Promise.all([
     get('grid.json').then((r) => r.json()),
     unpack('grid.bin'),
@@ -66,8 +72,12 @@ export async function load(): Promise<Grid> {
     unpack('urban.bin').then(
       (buffer) => JSON.parse(new TextDecoder().decode(buffer)) as UrbanIndex,
     ),
+    get('airports.json').then((r) => r.json() as Promise<Airport[]>),
+    unpack('airports.bin'),
   ])
   if (
+    airportData.byteLength !== n * 3 ||
+    !airports.length ||
     urban.count !== n ||
     urban.places.length !== cities.length ||
     g.byteLength !== 21 * n ||
@@ -82,6 +92,9 @@ export async function load(): Promise<Grid> {
   if (starts[n] !== vertices) throw Error('Geometry mismatch')
   return {
     n,
+    airports,
+    airportTenths: new Uint16Array(airportData, 0, n),
+    nearestAirport: new Uint8Array(airportData, 2 * n, n),
     urban,
     res,
     scale,
