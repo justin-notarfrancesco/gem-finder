@@ -1,6 +1,7 @@
 """Run from the project root. Each upstream download is cached independently."""
 
 from grid import make_grid
+from urban import urban
 from basemap import generate
 from geometry import geometry
 from places import extract
@@ -13,6 +14,7 @@ from acceptance import test
 
 if __name__ == "__main__":
     make_grid()
+    urban()
     generate()
     geometry()
     extract()

@@ -1,3 +1,4 @@
+import { urbanDefaults, exclusions } from '../src/urban.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
@@ -19,6 +20,7 @@ const { count: n, resolution, vertices, scale } = JSON.parse(data('grid.json'))
 const grid = gunzipSync(data('grid.bin'))
 const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
 const labels = JSON.parse(data('labels.json'))
+const urban = JSON.parse(gunzipSync(data('urban.bin')))
 const targets = data('search.bin')
 const search = new Int32Array(
   targets.buffer,
@@ -327,4 +329,110 @@ test('state exclusions use the hex county, stack with walkability and preserve s
     ).count,
     0,
   )
+})
+
+test('urban exclusions cover neighborhoods across borders while preserving outer towns and rankings', () => {
+  const settings = urbanDefaults(labels.cities)
+  assert.deepEqual(
+    settings.cities.map((j) => labels.cities[j][0]),
+    ['Asheville', 'Pittsburgh', 'Cincinnati'],
+  )
+  const mask = exclusions(urban, settings)
+  const whole = exclusions(urban, { ...settings, distance: 'whole' })
+  for (const [city, state] of [
+    ['Asheville', 'NC'],
+    ['Biltmore Forest', 'NC'],
+    ['Weaverville', 'NC'],
+    ['Pittsburgh', 'PA'],
+    ['Dormont', 'PA'],
+    ['Swissvale', 'PA'],
+    ['Cincinnati', 'OH'],
+    ['Covington', 'KY'],
+    ['Ludlow', 'KY'],
+    ['Newport', 'KY'],
+  ]) {
+    assert.equal(mask[lookup(city, state)], 2, city)
+  }
+  for (const [city, state] of [
+    ['Mason', 'OH'],
+    ['Greensburg', 'PA'],
+  ]) {
+    assert.equal(mask[lookup(city, state)], 0, city)
+    assert.equal(whole[lookup(city, state)], 2, city)
+  }
+  for (const [distance, count] of [
+    [3, 391],
+    [5, 565],
+    [10, 976],
+    ['whole', 1529],
+  ]) {
+    assert.equal(
+      exclusions(urban, { ...settings, distance }).filter(Boolean).length,
+      count,
+    )
+  }
+  const result = calculate(values, defaults(), mask)
+  assert.equal(result.count, n - 976)
+  assert.equal(result.top.length, 25)
+  assert.ok(result.top.every((i) => !mask[i]))
+  const prefs = defaults()
+  Object.assign(prefs[walkabilityLayer], { required: true, walkMinimum: 60 })
+  const walk = calculate(values, prefs, mask)
+  assert.equal(walk.count, 5275)
+  assert.ok(walk.scores[lookup('Columbus', 'OH')] >= 0)
+  assert.equal(walk.scores[lookup('Dublin', 'OH')], -1)
+  const county = new Uint16Array(grid.buffer, grid.byteOffset + 18 * n, n)
+  const states = stateMask(county, labels.counties, new Set(['OH']))
+  const both = exclusions(urban, settings, states)
+  assert.equal(both[lookup('Cincinnati', 'OH')], 3)
+  assert.equal(both[lookup('Covington', 'KY')], 2)
+  assert.equal(both[lookup('Columbus', 'OH')], 1)
+  assert.equal(exclusions(urban, { ...settings, mode: 'off' }, states), states)
+  assert.equal(states[lookup('Covington', 'KY')], 0)
+  assert.equal(exclusions(urban, { ...settings, cities: [] }), undefined)
+  const other = exclusions(urban, {
+    ...settings,
+    cities: [labels.cities.findIndex((c) => c.join(', ') === 'Columbus, OH')],
+  })
+  assert.equal(other[lookup('Columbus', 'OH')], 2)
+  assert.equal(other[lookup('Covington', 'KY')], 0)
+})
+
+test('population thresholds use Census urban totals and cover every qualifying area', () => {
+  assert.equal(urban.count, n)
+  assert.equal(urban.places.length, search.length)
+  for (let j = 0; j < search.length; j++) {
+    if (search[j] < 0) assert.equal(urban.places[j], null)
+    else assert.ok(urban.places[j][1].includes(search[j]))
+  }
+  for (const [threshold, count] of [
+    [100000, 225],
+    [250000, 121],
+    [500000, 59],
+    [1000000, 32],
+  ]) {
+    const settings = {
+      ...urbanDefaults(labels.cities),
+      mode: 'population',
+      threshold,
+    }
+    const areas = urban.areas.filter((a) => a.population >= threshold)
+    assert.equal(areas.length, count)
+    const mask = exclusions(urban, settings)
+    const whole = exclusions(urban, { ...settings, distance: 'whole' })
+    for (const a of areas) {
+      assert.ok(a.anchors.length > 0, a.name)
+      assert.ok(
+        a.anchors.every((j) => mask[search[j]]),
+        a.name,
+      )
+      assert.ok(
+        a.hexes.every((i) => whole[i]),
+        a.name,
+      )
+    }
+    assert.ok(mask.every((v, i) => !v || whole[i]))
+    assert.equal(mask[lookup('Asheville', 'NC')], threshold <= 250000 ? 2 : 0)
+    assert.equal(mask[lookup('Covington', 'KY')], 2)
+  }
 })

@@ -40,6 +40,8 @@ import {
   type Result,
 } from './score'
 import { load, type Grid, label, county } from './data'
+import UrbanFilter from './UrbanFilter'
+import { exclusions, urbanDefaults } from './urban'
 import MapView, { type Target } from './MapView'
 
 const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain, Footprints]
@@ -292,6 +294,7 @@ function StateFilter({
 }
 function Detail({
   excludedState,
+  excludedUrban,
   place,
   g,
   i,
@@ -300,6 +303,7 @@ function Detail({
   close,
 }: {
   excludedState: boolean
+  excludedUrban: boolean
   place: number
   g: Grid
   i: number
@@ -356,11 +360,13 @@ function Detail({
           {excludedState
             ? stateNames[g.counties[g.county[i]][1]] +
               ' is excluded by your state filter.'
-            : !result.total
-              ? 'No active weight.'
-              : missesWalk
-                ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                : 'Excluded by your must-have filters.'}
+            : excludedUrban
+              ? 'Excluded by your urban area filter.'
+              : !result.total
+                ? 'No active weight.'
+                : missesWalk
+                  ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                  : 'Excluded by your must-have filters.'}
         </p>
       )}
       <div className="breakdown">
@@ -435,6 +441,14 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Exclude states hides hexes whose centers fall in the checked states.
           Scores use the same regional data, including nearby amenities across
           state lines.
+        </p>
+        <p>
+          Exclude urban areas hides the selected cities and nearby hexes in
+          their Census urban areas, including suburbs across state lines. The
+          distance runs from each hex center to the nearest city limit. Full
+          area includes every hex that touches the urban area. Population uses
+          2020 Census urban area totals and measures from the cities named in
+          each qualifying area.
         </p>
         <h3>Six layers, one score</h3>
         <p>
@@ -519,9 +533,14 @@ function App({ g }: { g: Grid }) {
       ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
     [g],
   )
-  const mask = useMemo(
+  const [urban, setUrban] = useState(() => urbanDefaults(g.cities))
+  const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
+  )
+  const mask = useMemo(
+    () => exclusions(g.urban, urban, stateFlags),
+    [g, urban, stateFlags],
   )
   const result = useMemo(
     () => calculate(g.values, prefs, mask),
@@ -530,6 +549,7 @@ function App({ g }: { g: Grid }) {
   function reset() {
     setPrefs(defaults())
     setExcluded(new Set())
+    setUrban(urbanDefaults(g.cities))
   }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')
@@ -603,6 +623,7 @@ function App({ g }: { g: Grid }) {
                 excluded={excluded}
                 update={setExcluded}
               />
+              <UrbanFilter g={g} settings={urban} update={setUrban} />
               {prefs.map((p, j) => (
                 <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
               ))}
@@ -669,7 +690,8 @@ function App({ g }: { g: Grid }) {
         {selected >= 0 && (
           <Detail
             key={selected}
-            excludedState={!!mask?.[selected]}
+            excludedState={!!stateFlags?.[selected]}
+            excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
             place={place}
             g={g}
             i={selected}
@@ -687,10 +709,12 @@ function App({ g }: { g: Grid }) {
               {result.total
                 ? excluded.size
                   ? 'Try including more states or relaxing other filters.'
-                  : prefs[walkabilityLayer].on &&
-                      prefs[walkabilityLayer].required
-                    ? 'Try lowering the walkability minimum.'
-                    : 'Try removing a must-have filter.'
+                  : mask
+                    ? 'Try turning off urban exclusions or relaxing other filters.'
+                    : prefs[walkabilityLayer].on &&
+                        prefs[walkabilityLayer].required
+                      ? 'Try lowering the walkability minimum.'
+                      : 'Try removing a must-have filter.'
                 : 'Turn on a layer and set its weight above zero.'}
             </span>
             <button className="link" onClick={reset}>

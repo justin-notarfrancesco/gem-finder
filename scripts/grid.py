@@ -74,7 +74,7 @@ def point_owners(points, polygons, keys):
     return owners
 
 
-def index_places(ids, xy, county, cols):
+def gazetteer():
     with ZipFile(CACHE / "cities.zip") as z:
         rows = list(
             csv.DictReader(
@@ -105,6 +105,11 @@ def index_places(ids, xy, county, cols):
             geoid[row["GEOID"]] = len(cities)
             cities.append([name, row["USPS"]])
             city_xy.append([lon, lat])
+    return cities, city_xy, geoid
+
+
+def index_places(ids, xy, county, cols):
+    cities, city_xy, geoid = gazetteer()
     # Keep the cartographic land mask, but resolve jurisdiction boundaries at
     # full TIGER/Line precision, including near rivers and state borders.
     root = "https://www2.census.gov/geo/tiger/TIGER2024"
