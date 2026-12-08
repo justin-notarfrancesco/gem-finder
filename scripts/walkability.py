@@ -2,13 +2,11 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from zipfile import ZipFile
-import h3.api.basic_int as h3
 import numpy as np
 import pyogrio
-from pyproj import Transformer
 import shapely as s
 
-from grid import CACHE, download
+from grid import CACHE, download, projected_cells
 
 SOURCE = "https://edg.epa.gov/EPADataCommons/public/OA/WalkabilityIndex.zip"
 LAYER = "NationalWalkabilityIndex"
@@ -32,19 +30,7 @@ def walkability():
     info = pyogrio.read_info(path, layer=LAYER)
     grid = np.load(CACHE / "grid.npz")
     ids = grid["ids"]
-    # Project hexes to the EPA's contiguous-US equal-area coordinate system.
-    project = Transformer.from_crs("EPSG:4326", info["crs"], always_xy=True)
-    cells = np.empty(len(ids), dtype=object)
-    for start in range(0, len(ids), 25000):
-        rings = [h3.cell_to_boundary(int(i)) for i in ids[start : start + 25000]]
-        sizes = [len(ring) for ring in rings]
-        lat, lon = np.concatenate(rings).T
-        x, y = project.transform(lon, lat)
-        cells[start : start + len(rings)] = s.polygons(
-            s.linearrings(
-                np.column_stack((x, y)), indices=np.repeat(np.arange(len(rings)), sizes)
-            )
-        )
+    cells = projected_cells(ids, info["crs"])
     tree = s.STRtree(cells)
     area = s.area(cells)
     sums = np.zeros(len(ids))

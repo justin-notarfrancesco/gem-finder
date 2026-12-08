@@ -7,6 +7,7 @@ import numpy as np
 import h3.api.basic_int as h3
 import pyogrio, shapely as s
 from scipy.spatial import cKDTree
+from pyproj import Transformer
 
 RESOLUTION = 7
 CACHE = Path(".cache")
@@ -35,6 +36,23 @@ def sphere(lonlat):
     return np.column_stack(
         [np.cos(lon) * np.cos(lat), np.sin(lon) * np.cos(lat), np.sin(lat)]
     )
+
+
+def projected_cells(ids, crs):
+    """Project H3 cell polygons in grid order for area-weighted overlays."""
+    project = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    cells = np.empty(len(ids), dtype=object)
+    for start in range(0, len(ids), 25000):
+        rings = [h3.cell_to_boundary(int(i)) for i in ids[start : start + 25000]]
+        sizes = [len(ring) for ring in rings]
+        lat, lon = np.concatenate(rings).T
+        x, y = project.transform(lon, lat)
+        cells[start : start + len(rings)] = s.polygons(
+            s.linearrings(
+                np.column_stack((x, y)), indices=np.repeat(np.arange(len(rings)), sizes)
+            )
+        )
+    return cells
 
 
 def read_shapes(name, **kwargs):

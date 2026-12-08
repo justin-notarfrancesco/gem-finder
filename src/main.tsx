@@ -224,9 +224,9 @@ function AirportFilter({
 }) {
   const { enabled, miles } = radius
   return (
-    <div className="states airport">
+    <div className="states optional-filter airport">
       <button
-        className="airport-toggle"
+        className="filter-toggle"
         role="switch"
         aria-checked={enabled}
         onClick={() => update({ ...radius, enabled: !enabled })}

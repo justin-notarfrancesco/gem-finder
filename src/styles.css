@@ -259,11 +259,11 @@ nav button[aria-pressed='true']:after {
   border-radius: 100%;
   transition: transform 0.15s;
 }
-.airport-toggle[aria-checked='true'] .switch,
+.filter-toggle[aria-checked='true'] .switch,
 .switch[aria-checked='true'] {
   background: #008565;
 }
-.airport-toggle[aria-checked='true'] .switch span,
+.filter-toggle[aria-checked='true'] .switch span,
 .switch[aria-checked='true'] span {
   transform: translateX(15px);
 }
@@ -1033,7 +1033,7 @@ article h3 {
   margin: 0 0 5px;
   font-size: 0.875rem;
 }
-.airport-toggle,
+.filter-toggle,
 .states summary {
   display: flex;
   align-items: center;
@@ -1044,7 +1044,7 @@ article h3 {
   color: #204d41;
   background: #f4f8f6;
 }
-.airport-toggle:focus-visible,
+.filter-toggle:focus-visible,
 .states summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
@@ -1186,17 +1186,17 @@ article h3 {
   margin: 7px 0 0;
 }
 
-.airport-toggle {
+.filter-toggle {
   width: 100%;
   text-align: left;
   justify-content: flex-start;
 }
-.airport-toggle .switch {
+.filter-toggle .switch {
   display: flex;
   margin-left: auto;
   flex-shrink: 0;
 }
-.airport .walk-minimum {
+.optional-filter .walk-minimum {
   margin: 0;
   background: white;
 }
@@ -1204,7 +1204,7 @@ article h3 {
   gap: 4px;
   grid-template-columns: repeat(4, 1fr) 1.15fr;
 }
-.airport p,
+.optional-filter p,
 .airport-detail p {
   margin: 9px 0 0;
   font-size: 0.8125rem;
