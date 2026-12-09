@@ -1,0 +1,87 @@
+export const lakeSizes = [1000, 5000, 10000] as const
+export type LakeSize = (typeof lakeSizes)[number]
+export const waterTypes = {
+  ocean: 'Atlantic or Gulf coast',
+  great: 'Great Lakes',
+  inland: 'Inland lakes & reservoirs',
+}
+export type WaterType = keyof typeof waterTypes
+export type WaterSettings = {
+  enabled: boolean
+  miles: number
+  acres: LakeSize
+  types: WaterType[]
+}
+export const waterDefaults = (): WaterSettings => ({
+  enabled: false,
+  miles: 10,
+  acres: 5000,
+  types: ['ocean', 'great', 'inland'],
+})
+
+type Shore = { tenths: Uint16Array; ids: Uint16Array }
+export type WaterData = {
+  names: string[]
+  ocean: Shore
+  great: Shore
+  inland: Record<LakeSize, Shore>
+}
+
+// Each pair of columns stores distance in tenths of a mile, then name index.
+export function decodeWater(
+  buffer: ArrayBuffer,
+  names: string[],
+  n: number,
+): WaterData {
+  if (buffer.byteLength !== n * 20 || !names.length)
+    throw Error('Shoreline data mismatch')
+  function shore(pair: number): Shore {
+    return {
+      tenths: new Uint16Array(buffer, 4 * pair * n, n),
+      ids: new Uint16Array(buffer, (4 * pair + 2) * n, n),
+    }
+  }
+  return {
+    names,
+    ocean: shore(0),
+    great: shore(1),
+    inland: { 1000: shore(2), 5000: shore(3), 10000: shore(4) },
+  }
+}
+
+function selectedShores(data: WaterData, settings: WaterSettings) {
+  return settings.types.map((type) =>
+    type === 'inland' ? data.inland[settings.acres] : data[type],
+  )
+}
+
+export function closestShore(
+  data: WaterData,
+  settings: WaterSettings,
+  i: number,
+) {
+  const shores = selectedShores(
+    data,
+    settings.enabled ? settings : waterDefaults(),
+  )
+  const best = shores.reduce((a, b) => (a.tenths[i] <= b.tenths[i] ? a : b))
+  return { name: data.names[best.ids[i]], miles: best.tenths[i] / 10 }
+}
+
+export function waterMask(
+  data: WaterData,
+  settings: WaterSettings,
+  excluded?: Uint8Array,
+) {
+  if (!settings.enabled) return excluded
+  const limit = settings.miles * 10
+  const shores = selectedShores(data, settings)
+  const mask = excluded?.slice() ?? new Uint8Array(data.ocean.tenths.length)
+  outer: for (let i = 0; i < mask.length; i++) {
+    for (let j = 0; j < shores.length; j++) {
+      if (shores[j].tenths[i] <= limit) continue outer
+    }
+    mask[i] = 1
+  }
+  return mask
+}

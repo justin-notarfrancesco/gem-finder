@@ -1,3 +1,9 @@
+import {
+  waterDefaults,
+  decodeWater,
+  waterMask,
+  closestShore,
+} from '../src/water.ts'
 import { urbanDefaults, exclusions } from '../src/urban.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -529,4 +535,112 @@ test('airport radius is optional, inclusive and independent of scores and other 
   const ranked = calculate(values, prefs, combined)
   assert.equal(ranked.top.length, 25)
   assert.ok(ranked.top.every((i) => !cities[i] && tenths[i] <= 500))
+})
+
+const shoreBytes = gunzipSync(data('water.bin'))
+const water = decodeWater(
+  shoreBytes.buffer.slice(
+    shoreBytes.byteOffset,
+    shoreBytes.byteOffset + shoreBytes.byteLength,
+  ),
+  JSON.parse(data('water.json')),
+  n,
+)
+const nearWater = { ...waterDefaults(), enabled: true }
+test('shorelines include all five Great Lakes, both coasts and inland lakes irrespective of access or name', () => {
+  for (const [city, state, name] of [
+    ['Seneca', 'SC', 'Lake Keowee'],
+    ['Mooresville', 'NC', 'Lake Norman'],
+    ['Gainesville', 'GA', 'Lake Sidney Lanier'],
+    ['Six Mile', 'SC', 'Unnamed lake'],
+    ['Duluth', 'MN', 'Lake Superior'],
+    ['Port Huron', 'MI', 'Lake Huron'],
+    ['Chicago', 'IL', 'Lake Michigan'],
+    ['Cleveland', 'OH', 'Lake Erie'],
+    ['Rochester', 'NY', 'Lake Ontario'],
+    ['Myrtle Beach', 'SC', 'Atlantic Ocean'],
+    ['Pensacola', 'FL', 'Gulf Coast'],
+  ]) {
+    const shore = closestShore(water, nearWater, lookup(city, state))
+    assert.equal(shore.name, name, city)
+    assert.ok(shore.miles <= 10, city)
+  }
+  // Southern Illinois Power Cooperative owns Lake of Egypt, a private lake.
+  const goreville = lookup('Goreville', 'IL')
+  const small = { ...nearWater, types: ['inland'], acres: 1000, miles: 5 }
+  assert.deepEqual(closestShore(water, small, goreville), {
+    name: 'Lake of Egypt',
+    miles: 2.2,
+  })
+  assert.equal(waterMask(water, small)[goreville], 0)
+  assert.equal(waterMask(water, { ...small, acres: 5000 })[goreville], 1)
+  assert.deepEqual(
+    closestShore(water, { ...small, enabled: false }, goreville),
+    closestShore(water, nearWater, goreville),
+  )
+})
+test('shoreline radius includes its boundary, matches any selected type and respects inland size', () => {
+  assert.deepEqual(waterDefaults(), {
+    enabled: false,
+    miles: 10,
+    acres: 5000,
+    types: ['ocean', 'great', 'inland'],
+  })
+  assert.equal(waterMask(water, waterDefaults()), undefined)
+  const mask = waterMask(water, nearWater)
+  assert.equal(mask.filter((x) => !x).length, 176223)
+  assert.ok(
+    mask.every(
+      (v, i) =>
+        v ===
+        Number(
+          Math.min(
+            water.ocean.tenths[i],
+            water.great.tenths[i],
+            water.inland[5000].tenths[i],
+          ) > 100,
+        ),
+    ),
+  )
+  assert.ok(
+    water.inland[5000].tenths.every(
+      (v, i) =>
+        water.inland[1000].tenths[i] <= v && v <= water.inland[10000].tenths[i],
+    ),
+  )
+  const ohio = lookup('Columbus', 'OH')
+  const inland = { ...nearWater, types: ['inland'], acres: 1000 }
+  assert.deepEqual(closestShore(water, inland, ohio), {
+    name: 'Hoover Reservoir',
+    miles: 10,
+  })
+  assert.equal(waterMask(water, inland)[ohio], 0)
+  assert.equal(waterMask(water, { ...inland, miles: 9 })[ohio], 1)
+  assert.equal(waterMask(water, inland)[lookup('Chicago', 'IL')], 1)
+})
+test('shorelines combine with airport exclusions and preserve rankings by original score', () => {
+  const airport = airportMask(tenths, { enabled: true, miles: 50 })
+  const original = airport.slice()
+  const settings = { ...nearWater, types: ['great', 'ocean'], miles: 5 }
+  const combined = waterMask(water, settings, airport)
+  assert.deepEqual(airport, original)
+  assert.equal(waterMask(water, waterDefaults(), airport), airport)
+  const before = calculate(values, defaults(), airport)
+  const after = calculate(values, defaults(), combined)
+  assert.ok(after.count < before.count)
+  assert.equal(after.top.length, 25)
+  assert.ok(
+    after.top.every(
+      (i) => !airport[i] && closestShore(water, settings, i).miles <= 5,
+    ),
+  )
+  assert.ok(
+    after.scores.every(
+      (score, i) =>
+        score ===
+        (Math.min(water.great.tenths[i], water.ocean.tenths[i]) <= 50
+          ? before.scores[i]
+          : -1),
+    ),
+  )
 })

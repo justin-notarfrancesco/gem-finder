@@ -3,6 +3,7 @@
 from grid import make_grid
 from airports import airports
 from urban import urban
+from water import water
 from basemap import generate
 from geometry import geometry
 from places import extract
@@ -17,6 +18,7 @@ if __name__ == "__main__":
     make_grid()
     airports()
     urban()
+    water()
     generate()
     geometry()
     extract()

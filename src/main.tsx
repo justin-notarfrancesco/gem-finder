@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   Apple,
   Plane,
+  Waves,
   BookOpen,
   Check,
   Coffee,
@@ -44,6 +45,13 @@ import {
 } from './score'
 import { load, type Grid, label, county } from './data'
 import UrbanFilter from './UrbanFilter'
+import WaterFilter from './WaterFilter'
+import {
+  closestShore,
+  waterDefaults,
+  waterMask,
+  type WaterSettings,
+} from './water'
 import { exclusions, urbanDefaults } from './urban'
 import MapView, { type Target } from './MapView'
 
@@ -361,6 +369,7 @@ function Detail({
   excludedState,
   excludedUrban,
   airportRadius,
+  water,
   place,
   g,
   i,
@@ -371,6 +380,7 @@ function Detail({
   excludedState: boolean
   excludedUrban: boolean
   airportRadius: ReturnType<typeof airportDefaults>
+  water: WaterSettings
   place: number
   g: Grid
   i: number
@@ -382,6 +392,8 @@ function Detail({
   const airportMiles = g.airportTenths[i] / 10
   const missesAirport =
     airportRadius.enabled && airportMiles > airportRadius.miles
+  const shore = closestShore(g.water, water, i)
+  const missesWater = water.enabled && shore.miles > water.miles
   const shared = place >= 0 && place !== g.city[i]
   const score = result.scores[i]
   const pts = contributions(g.values, i, prefs, result.total, score)
@@ -427,7 +439,9 @@ function Detail({
         </strong>
       </div>
       <div
-        className={'walk-score airport-detail' + (missesAirport ? ' miss' : '')}
+        className={
+          'walk-score proximity-detail' + (missesAirport ? ' miss' : '')
+        }
       >
         <div className="row">
           <span>
@@ -440,6 +454,18 @@ function Detail({
           {airport.name} ({airport.code})
         </p>
       </div>
+      <div
+        className={'walk-score proximity-detail' + (missesWater ? ' miss' : '')}
+      >
+        <div className="row">
+          <span>
+            <Waves size={16} />
+            {water.enabled ? 'Nearest selected shore' : 'Nearest shoreline'}
+          </span>
+          <strong>{shore.miles.toFixed(1)} mi</strong>
+        </div>
+        <p>{shore.name}</p>
+      </div>
       {score < 0 && (
         <p className="excluded">
           {excludedState
@@ -449,11 +475,13 @@ function Detail({
               ? 'Excluded by your urban area filter.'
               : missesAirport
                 ? `Outside your ${airportRadius.miles}-mile airport radius.`
-                : !result.total
-                  ? 'No active weight.'
-                  : missesWalk
-                    ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                    : 'Excluded by your must-have filters.'}
+                : missesWater
+                  ? `Outside your ${water.miles}-mile shoreline radius.`
+                  : !result.total
+                    ? 'No active weight.'
+                    : missesWalk
+                      ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                      : 'Excluded by your must-have filters.'}
         </p>
       )}
       <div className="breakdown">
@@ -550,6 +578,27 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           to 0.1 mile. Road routes and traffic can make drives longer than the
           radius suggests.
         </p>
+        <h3>Near water</h3>
+        <p>
+          Select any mix of the Atlantic and Gulf coasts, the Great Lakes, and
+          inland lakes and reservoirs. A hex qualifies when its center is within
+          your radius of at least one selected shoreline. The minimum size
+          applies only to inland water. When the filter is off, details show the
+          nearest of all three categories with a 5,000-acre minimum.
+        </p>
+        <p>
+          Distances use approximate US shorelines and are rounded to 0.1 mile.
+          <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2024.html">
+            {' '}
+            Census coastline data
+          </a>{' '}
+          includes bays and some river mouths.{' '}
+          <a href="https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/12">
+            USGS waterbody outlines
+          </a>{' '}
+          include named and unnamed inland lakes regardless of ownership. Water
+          levels can change. A nearby shoreline may be private or inaccessible.
+        </p>
         <h3>Six layers, one score</h3>
         <p>
           Store distances are straight-line miles from the hex center. Libraries
@@ -635,6 +684,7 @@ function App({ g }: { g: Grid }) {
   )
   const [urban, setUrban] = useState(urbanDefaults)
   const [airportRadius, setAirportRadius] = useState(airportDefaults)
+  const [water, setWater] = useState(waterDefaults)
   const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
@@ -643,9 +693,13 @@ function App({ g }: { g: Grid }) {
     () => exclusions(g.urban, urban, stateFlags),
     [g, urban, stateFlags],
   )
-  const filtered = useMemo(
+  const airportFlags = useMemo(
     () => airportMask(g.airportTenths, airportRadius, mask),
     [g, airportRadius, mask],
+  )
+  const filtered = useMemo(
+    () => waterMask(g.water, water, airportFlags),
+    [g, water, airportFlags],
   )
   const result = useMemo(
     () => calculate(g.values, prefs, filtered),
@@ -656,6 +710,7 @@ function App({ g }: { g: Grid }) {
     setExcluded(new Set())
     setUrban(urbanDefaults())
     setAirportRadius(airportDefaults())
+    setWater(waterDefaults())
   }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')
@@ -731,6 +786,7 @@ function App({ g }: { g: Grid }) {
               />
               <UrbanFilter g={g} settings={urban} update={setUrban} />
               <AirportFilter radius={airportRadius} update={setAirportRadius} />
+              <WaterFilter settings={water} update={setWater} />
               {prefs.map((p, j) => (
                 <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
               ))}
@@ -800,6 +856,7 @@ function App({ g }: { g: Grid }) {
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
             airportRadius={airportRadius}
+            water={water}
             place={place}
             g={g}
             i={selected}
@@ -815,16 +872,18 @@ function App({ g }: { g: Grid }) {
             </strong>
             <span>
               {result.total
-                ? airportRadius.enabled
-                  ? 'Try increasing the airport radius or relaxing other filters.'
-                  : excluded.size
-                    ? 'Try including more states or relaxing other filters.'
-                    : mask
-                      ? 'Try turning off urban exclusions or relaxing other filters.'
-                      : prefs[walkabilityLayer].on &&
-                          prefs[walkabilityLayer].required
-                        ? 'Try lowering the walkability minimum.'
-                        : 'Try removing a must-have filter.'
+                ? water.enabled
+                  ? 'Try a larger shoreline radius or select more water types.'
+                  : airportRadius.enabled
+                    ? 'Try increasing the airport radius or relaxing other filters.'
+                    : excluded.size
+                      ? 'Try including more states or relaxing other filters.'
+                      : mask
+                        ? 'Try turning off urban exclusions or relaxing other filters.'
+                        : prefs[walkabilityLayer].on &&
+                            prefs[walkabilityLayer].required
+                          ? 'Try lowering the walkability minimum.'
+                          : 'Try removing a must-have filter.'
                 : 'Turn on a layer and set its weight above zero.'}
             </span>
             <button className="link" onClick={reset}>
