@@ -1,0 +1,140 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { Check, ChevronDown, type LucideIcon } from 'lucide-react'
+
+// The panel uses one control per kind of question: Segments pick one option,
+// Chips pick any number, and Slider sets an amount.
+export function Segments<T extends string | number>({
+  label,
+  options,
+  value,
+  change,
+}: {
+  label: string
+  options: readonly (readonly [T, string])[]
+  value: T
+  change: (next: T) => void
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          aria-pressed={key === value}
+          onClick={() => change(key)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Chips<T extends string>({
+  label,
+  options,
+  selected,
+  toggle,
+}: {
+  label: string
+  options: readonly (readonly [T, string])[]
+  selected: (key: T) => boolean
+  toggle: (key: T) => void
+}) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          aria-pressed={selected(key)}
+          onClick={() => toggle(key)}
+        >
+          {selected(key) && <Check size={13} strokeWidth={3} />}
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Slider({
+  id,
+  label,
+  text,
+  min,
+  max,
+  step = 1,
+  value,
+  ends,
+  change,
+}: {
+  id: string
+  label: string
+  text: string
+  min: number
+  max: number
+  step?: number
+  value: number
+  ends?: [string, string]
+  change: (next: number) => void
+}) {
+  const fill = ((value - min) / (max - min)) * 100 + '%'
+  return (
+    <div className="slider">
+      <div className="row">
+        <label htmlFor={id}>{label}</label>
+        <output htmlFor={id}>{text}</output>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={text}
+        style={{ '--pct': fill } as CSSProperties}
+        onChange={(e) => change(e.target.valueAsNumber)}
+      />
+      {ends && (
+        <div className="row ends" aria-hidden="true">
+          <span>{ends[0]}</span>
+          <span>{ends[1]}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Every place filter is a row that states its current setting.
+export function FilterCard({
+  icon: Icon,
+  title,
+  summary,
+  active,
+  onClose,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  summary: string
+  active: boolean
+  onClose?: () => void
+  children: ReactNode
+}) {
+  return (
+    <details
+      className={'card' + (active ? ' active' : '')}
+      onToggle={(e) => {
+        if (!e.currentTarget.open) onClose?.()
+      }}
+    >
+      <summary>
+        <Icon size={16} />
+        <span>{title}</span>
+        <small>{summary}</small>
+        <ChevronDown size={16} />
+      </summary>
+      <div className="card-body">{children}</div>
+    </details>
+  )
+}

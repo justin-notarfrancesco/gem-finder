@@ -1,15 +1,9 @@
-import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Apple,
   Plane,
   Waves,
-  BookOpen,
-  Check,
-  Coffee,
-  Mountain,
   Footprints,
-  Target as Bullseye,
   SlidersHorizontal,
   Trophy,
   RotateCcw,
@@ -38,12 +32,16 @@ import {
   walkCutoff,
   walkPoints,
   walkabilityLayer,
+  needCutoffs,
   rawText,
   contributions,
   type Preference,
   type Result,
 } from './score'
 import { load, type Grid, label, county } from './data'
+import PreferenceRow, { descriptions } from './Preferences'
+import StateFilter, { stateNames } from './StateFilter'
+import AirportFilter from './AirportFilter'
 import UrbanFilter from './UrbanFilter'
 import WaterFilter from './WaterFilter'
 import {
@@ -55,316 +53,6 @@ import {
 import { exclusions, urbanDefaults } from './urban'
 import MapView, { type Target } from './MapView'
 
-const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain, Footprints]
-const descriptions = [
-  'Miles to the nearest Trader Joe’s',
-  'Miles to the nearest Target',
-  'Libraries within 5 miles',
-  'Coffee shops within 5 miles',
-  'Elevation standard deviation in meters',
-  'EPA National Walkability Index. A rating of 1 scores 0 and 20 scores 100.',
-]
-function LayerIcon({ j }: { j: number }) {
-  const Icon = icons[j]
-  return (
-    <span className={'layer-icon tone-' + j}>
-      <Icon size={19} strokeWidth={2} />
-    </span>
-  )
-}
-function Filter({
-  j,
-  p,
-  change,
-}: {
-  j: number
-  p: Preference
-  change: (v: Partial<Preference>) => void
-}) {
-  const walk = j === walkabilityLayer
-  const cutoff = walkCutoff(p)
-  function setMinimum(value: number) {
-    change({ required: value > 0, walkMinimum: value || undefined })
-  }
-  return (
-    <div className={`filter${walk ? ' walk-filter' : ''}${p.on ? '' : ' off'}`}>
-      <div className="row">
-        <div className="layer-title" title={descriptions[j]}>
-          <LayerIcon j={j} />
-          <strong>{names[j]}</strong>
-        </div>
-        <button
-          aria-label={names[j]}
-          className="switch"
-          role="switch"
-          aria-checked={p.on}
-          onClick={() => change({ on: !p.on })}
-        >
-          <span />
-        </button>
-      </div>
-      <div className="weight">
-        {!walk && <label htmlFor={'weight-' + j}>Weight</label>}
-        <input
-          id={'weight-' + j}
-          aria-label={names[j] + ' weight'}
-          type="range"
-          min={0}
-          max={5}
-          step={1}
-          value={p.weight}
-          disabled={!p.on}
-          style={{ '--pct': p.weight * 20 + '%' } as CSSProperties}
-          onChange={(e) => change({ weight: +e.target.value })}
-        />
-        <output>{p.weight}</output>
-      </div>
-      <label
-        className="must"
-        title={
-          walk
-            ? 'Apply or pause the minimum walkability score'
-            : 'Only include hexes at or above the regional 50th percentile'
-        }
-      >
-        <input
-          type="checkbox"
-          aria-label={names[j] + ' must have'}
-          disabled={!p.on}
-          checked={p.required}
-          onChange={(e) => change({ required: e.target.checked })}
-        />
-        <span>
-          <Check size={13} strokeWidth={3} />
-        </span>
-        Must have
-      </label>
-      {walk && (
-        <div className="walk-minimum">
-          <div className="row">
-            <label htmlFor="walk-minimum">Minimum walkability</label>
-            <output htmlFor="walk-minimum">
-              {cutoff ? `${cutoff} / 100` : 'Any'}
-            </output>
-          </div>
-          <input
-            id="walk-minimum"
-            type="range"
-            min={0}
-            max={100}
-            step={0.1}
-            value={cutoff}
-            aria-valuetext={
-              cutoff ? `At least ${cutoff} out of 100` : 'Any score'
-            }
-            disabled={!p.on}
-            style={{ '--pct': cutoff + '%' } as CSSProperties}
-            onChange={(e) => setMinimum(e.target.valueAsNumber)}
-          />
-          <div className="walk-presets">
-            {[0, 50, 60, 70, 80].map((value) => (
-              <button
-                key={value}
-                disabled={!p.on}
-                aria-pressed={value === cutoff}
-                onClick={() => setMinimum(value)}
-              >
-                {value ? `${value}+` : 'Any'}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-const stateNames: Record<string, string> = {
-  AL: 'Alabama',
-  AR: 'Arkansas',
-  CO: 'Colorado',
-  CT: 'Connecticut',
-  DC: 'District of Columbia',
-  DE: 'Delaware',
-  FL: 'Florida',
-  GA: 'Georgia',
-  IA: 'Iowa',
-  IL: 'Illinois',
-  IN: 'Indiana',
-  KS: 'Kansas',
-  KY: 'Kentucky',
-  LA: 'Louisiana',
-  MA: 'Massachusetts',
-  MD: 'Maryland',
-  ME: 'Maine',
-  MI: 'Michigan',
-  MN: 'Minnesota',
-  MO: 'Missouri',
-  MS: 'Mississippi',
-  MT: 'Montana',
-  NC: 'North Carolina',
-  ND: 'North Dakota',
-  NE: 'Nebraska',
-  NH: 'New Hampshire',
-  NJ: 'New Jersey',
-  NM: 'New Mexico',
-  NY: 'New York',
-  OH: 'Ohio',
-  OK: 'Oklahoma',
-  PA: 'Pennsylvania',
-  RI: 'Rhode Island',
-  SC: 'South Carolina',
-  SD: 'South Dakota',
-  TN: 'Tennessee',
-  TX: 'Texas',
-  VA: 'Virginia',
-  VT: 'Vermont',
-  WI: 'Wisconsin',
-  WV: 'West Virginia',
-  WY: 'Wyoming',
-}
-
-function AirportFilter({
-  radius,
-  update,
-}: {
-  radius: ReturnType<typeof airportDefaults>
-  update: (next: ReturnType<typeof airportDefaults>) => void
-}) {
-  const { enabled, miles } = radius
-  return (
-    <div className="states optional-filter airport">
-      <button
-        className="filter-toggle"
-        role="switch"
-        aria-checked={enabled}
-        onClick={() => update({ ...radius, enabled: !enabled })}
-      >
-        <Plane size={16} />
-        Near a major airport
-        <span className="switch" aria-hidden="true">
-          <span />
-        </span>
-      </button>
-      {enabled && (
-        <div className="walk-minimum">
-          <div className="row">
-            <label htmlFor="airport-radius">Maximum distance</label>
-            <output htmlFor="airport-radius">{miles} mi</output>
-          </div>
-          <input
-            id="airport-radius"
-            type="range"
-            min={5}
-            max={100}
-            step={1}
-            value={miles}
-            aria-valuetext={miles + ' miles'}
-            style={{ '--pct': ((miles - 5) / 95) * 100 + '%' } as CSSProperties}
-            onChange={(e) =>
-              update({ ...radius, miles: e.target.valueAsNumber })
-            }
-          />
-          <div className="walk-presets">
-            {[25, 40, 50, 75, 100].map((value) => (
-              <button
-                key={value}
-                aria-pressed={miles === value}
-                onClick={() => update({ ...radius, miles: value })}
-              >
-                {value} mi
-              </button>
-            ))}
-          </div>
-          <p>
-            Straight-line miles to the nearest FAA passenger hub. Driving times
-            vary.
-          </p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function StateFilter({
-  states,
-  excluded,
-  update,
-}: {
-  states: string[]
-  excluded: Set<string>
-  update: (next: Set<string>) => void
-}) {
-  const [query, setQuery] = useState('')
-  const term = query.trim().toLowerCase()
-  const visible = states.filter(
-    (code) =>
-      code.toLowerCase() === term ||
-      stateNames[code].toLowerCase().includes(term),
-  )
-  return (
-    <details
-      className="states"
-      onToggle={(e) => {
-        if (!e.currentTarget.open) setQuery('')
-      }}
-    >
-      <summary>
-        <MapPin size={16} />
-        Exclude states
-        <small>
-          {excluded.size === 0
-            ? 'None'
-            : excluded.size <= 3
-              ? [...excluded].join(', ')
-              : excluded.size + ' excluded'}
-        </small>
-        <ChevronDown size={16} />
-      </summary>
-      <div className="state-options">
-        <div className="row">
-          <button className="link" onClick={() => update(new Set(states))}>
-            Exclude all
-          </button>
-          <button
-            className="link"
-            onClick={() => {
-              update(new Set())
-              setQuery('')
-            }}
-          >
-            Clear exclusions
-          </button>
-        </div>
-        <input
-          type="search"
-          aria-label="Find a state"
-          placeholder="Find a state or abbreviation"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="state-list">
-          {visible.map((code) => (
-            <label key={code}>
-              <input
-                type="checkbox"
-                checked={excluded.has(code)}
-                onChange={(e) => {
-                  const next = new Set(excluded)
-                  if (e.target.checked) next.add(code)
-                  else next.delete(code)
-                  update(next)
-                }}
-              />
-              {stateNames[code]}
-              <small>{code}</small>
-            </label>
-          ))}
-          {!visible.length && <p>No matching states</p>}
-        </div>
-      </div>
-    </details>
-  )
-}
 function Detail({
   excludedState,
   excludedUrban,
@@ -478,10 +166,10 @@ function Detail({
                 : missesWater
                   ? `Outside your ${water.miles}-mile shoreline radius.`
                   : !result.total
-                    ? 'No active weight.'
+                    ? 'All of your preferences are off.'
                     : missesWalk
                       ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                      : 'Excluded by your must-have filters.'}
+                      : 'Missing something you marked Need.'}
         </p>
       )}
       <div className="breakdown">
@@ -497,13 +185,7 @@ function Detail({
             key={j}
             title={descriptions[j]}
           >
-            <span>
-              {j === 4
-                ? 'Terrain'
-                : j === walkabilityLayer
-                  ? 'Walkability'
-                  : names[j]}
-            </span>
+            <span>{names[j]}</span>
             <span>{rawText(g.raw[i * layerCount + j], j)}</span>
             <span
               className={
@@ -552,18 +234,26 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           When a town has no hex center inside it, search shows a shared hex
           that overlaps the town in its county. Hexes can cross boundaries.
         </p>
+        <h3>Wants and needs</h3>
         <p>
-          Exclude states hides hexes whose centers fall in the checked states.
-          Scores use the same regional data, including nearby amenities across
-          state lines.
+          Every preference set to Want or Need counts equally toward the Gem
+          score. Need also hides hexes that fall short. For walkability you
+          choose the minimum, which starts at the EPA threshold of {epaMinimum}{' '}
+          out of 20 (about 50.1 out of 100). The others must rank at or above
+          the regional median. Off removes a preference from the score.
+        </p>
+        <h3>Where to look</h3>
+        <p>
+          These filters hide places without changing any scores. States shows
+          only hexes whose centers fall in the states you select. Their scores
+          still count nearby amenities across state lines.
         </p>
         <p>
-          Exclude urban areas hides the selected cities and nearby hexes in
-          their Census urban areas, including suburbs across state lines. The
-          distance runs from each hex center to the nearest city limit. Full
-          area includes every hex that touches the urban area. Population uses
-          2020 Census urban area totals and measures from the cities named in
-          each qualifying area.
+          Avoid cities hides cities and nearby hexes in their Census urban
+          areas, including suburbs across state lines. The distance runs from
+          each hex center to the nearest city limit. All suburbs includes every
+          hex that touches the urban area. By size uses 2020 Census urban area
+          totals and measures from the cities named in each qualifying area.
         </p>
         <h3>Major airports</h3>
         <p>
@@ -580,7 +270,7 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         </p>
         <h3>Near water</h3>
         <p>
-          Select any mix of the Atlantic and Gulf coasts, the Great Lakes, and
+          Pick any mix of the Atlantic and Gulf coasts, the Great Lakes, and
           inland lakes and reservoirs. A hex qualifies when its center is within
           your radius of at least one selected shoreline. The minimum size
           applies only to inland water. When the filter is off, details show the
@@ -618,23 +308,8 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           EPA index and divide by 19, so 1 scores 0 and 20 scores 1.
         </p>
         <p>
-          The Gem score is the weighted average of active layer scores
-          multiplied by 100. Filtering leaves the layer scores unchanged.
-        </p>
-        <h3>Minimum walkability</h3>
-        <p>
-          Weight controls how much walkability contributes to the Gem score. Set
-          a minimum to hide hexes below that walkability score. For example, 60+
-          keeps a score of 66.5 and hides 46.9. Select Any to clear the minimum.
-        </p>
-        <h3>Must have</h3>
-        <p>
-          Moving the minimum slider checks Must have automatically. Checking it
-          directly restores your last minimum or starts at the EPA threshold of{' '}
-          {epaMinimum} out of 20 (about 50.1 out of 100). Other checked layers
-          must rank at or above the regional median. A filter stays active at
-          weight zero. Turning the layer off pauses its filter. Gray areas
-          outside the grid and filtered hexes are unscored.
+          The Gem score is the average of your active layer scores multiplied by
+          100. Gray areas are outside the grid or hidden by your choices.
         </p>
         <h3>Coverage and sources</h3>
         <p>
@@ -682,6 +357,7 @@ function App({ g }: { g: Grid }) {
       ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
     [g],
   )
+  const cutoffs = useMemo(() => needCutoffs(g.raw, g.values), [g])
   const [urban, setUrban] = useState(urbanDefaults)
   const [airportRadius, setAirportRadius] = useState(airportDefaults)
   const [water, setWater] = useState(waterDefaults)
@@ -773,11 +449,27 @@ function App({ g }: { g: Grid }) {
           {tab === 'filters' ? (
             <>
               <div className="section-title row">
-                <h2>Score layers</h2>
+                <h2>What matters to you</h2>
                 <button className="link" onClick={reset}>
                   <RotateCcw size={14} />
                   Reset
                 </button>
+              </div>
+              <p className="section-note">
+                Wants raise a place’s score. Needs also hide places that fall
+                short.
+              </p>
+              {prefs.map((p, j) => (
+                <PreferenceRow
+                  key={j}
+                  j={j}
+                  p={p}
+                  cutoff={cutoffs[j]}
+                  change={(v) => change(j, v)}
+                />
+              ))}
+              <div className="section-title row">
+                <h2>Where to look</h2>
               </div>
               <StateFilter
                 states={states}
@@ -787,9 +479,6 @@ function App({ g }: { g: Grid }) {
               <UrbanFilter g={g} settings={urban} update={setUrban} />
               <AirportFilter radius={airportRadius} update={setAirportRadius} />
               <WaterFilter settings={water} update={setWater} />
-              {prefs.map((p, j) => (
-                <Filter key={j} j={j} p={p} change={(v) => change(j, v)} />
-              ))}
             </>
           ) : (
             <>
@@ -868,23 +557,25 @@ function App({ g }: { g: Grid }) {
         {!result.count && (
           <div className="notice floating">
             <strong>
-              {result.total ? 'No matching hexes' : 'No active weights'}
+              {result.total ? 'No matching hexes' : 'No preferences selected'}
             </strong>
             <span>
               {result.total
-                ? water.enabled
-                  ? 'Try a larger shoreline radius or select more water types.'
-                  : airportRadius.enabled
-                    ? 'Try increasing the airport radius or relaxing other filters.'
-                    : excluded.size
-                      ? 'Try including more states or relaxing other filters.'
-                      : mask
-                        ? 'Try turning off urban exclusions or relaxing other filters.'
-                        : prefs[walkabilityLayer].on &&
-                            prefs[walkabilityLayer].required
-                          ? 'Try lowering the walkability minimum.'
-                          : 'Try removing a must-have filter.'
-                : 'Turn on a layer and set its weight above zero.'}
+                ? excluded.size === states.length
+                  ? 'Select at least one state.'
+                  : water.enabled
+                    ? 'Try a larger shoreline radius or pick more kinds of water.'
+                    : airportRadius.enabled
+                      ? 'Try increasing the airport radius or relaxing other filters.'
+                      : excluded.size
+                        ? 'Try including more states or relaxing other filters.'
+                        : mask
+                          ? 'Try avoiding fewer cities or relaxing other filters.'
+                          : prefs[walkabilityLayer].on &&
+                              prefs[walkabilityLayer].required
+                            ? 'Try lowering the walkability minimum.'
+                            : 'Try changing a Need to a Want.'
+                : 'Set at least one preference to Want or Need.'}
             </span>
             <button className="link" onClick={reset}>
               Reset filters

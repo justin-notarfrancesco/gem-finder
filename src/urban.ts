@@ -26,7 +26,7 @@ export type UrbanSettings = {
 }
 export function urbanDefaults(): UrbanSettings {
   return {
-    mode: 'cities',
+    mode: 'off',
     cities: [],
     threshold: 250000,
     distance: 10,

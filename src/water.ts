@@ -3,7 +3,7 @@ export type LakeSize = (typeof lakeSizes)[number]
 export const waterTypes = {
   ocean: 'Atlantic or Gulf coast',
   great: 'Great Lakes',
-  inland: 'Inland lakes & reservoirs',
+  inland: 'Lakes & reservoirs',
 }
 export type WaterType = keyof typeof waterTypes
 export type WaterSettings = {
@@ -16,8 +16,14 @@ export const waterDefaults = (): WaterSettings => ({
   enabled: false,
   miles: 10,
   acres: 5000,
-  types: ['ocean', 'great', 'inland'],
+  types: [],
 })
+
+// Details measure to any shoreline while the filter is off.
+const anyShore: WaterSettings = {
+  ...waterDefaults(),
+  types: ['ocean', 'great', 'inland'],
+}
 
 type Shore = { tenths: Uint16Array; ids: Uint16Array }
 export type WaterData = {
@@ -60,10 +66,7 @@ export function closestShore(
   settings: WaterSettings,
   i: number,
 ) {
-  const shores = selectedShores(
-    data,
-    settings.enabled ? settings : waterDefaults(),
-  )
+  const shores = selectedShores(data, settings.enabled ? settings : anyShore)
   const best = shores.reduce((a, b) => (a.tenths[i] <= b.tenths[i] ? a : b))
   return { name: data.names[best.ids[i]], miles: best.tenths[i] / 10 }
 }

@@ -18,6 +18,7 @@ import {
   defaults,
   contributions,
   layerCount,
+  needCutoffs,
   rawText,
   walkCutoff,
   walkabilityLayer,
@@ -342,6 +343,9 @@ test('state exclusions use the hex county, stack with walkability and preserve s
 test('initial and reset settings exclude no cities', () => {
   const initial = urbanDefaults()
   assert.deepEqual(initial.cities, [])
+  assert.equal(initial.mode, 'off')
+  assert.equal(exclusions(urban, initial), undefined)
+  initial.mode = 'cities'
   assert.equal(exclusions(urban, initial), undefined)
   initial.cities.push(
     labels.cities.findIndex(
@@ -357,6 +361,7 @@ test('initial and reset settings exclude no cities', () => {
 test('urban exclusions cover neighborhoods across borders while preserving outer towns and rankings', () => {
   const settings = {
     ...urbanDefaults(),
+    mode: 'cities',
     cities: ['Asheville, NC', 'Pittsburgh, PA', 'Cincinnati, OH'].map((name) =>
       labels.cities.findIndex((city) => city.join(', ') === name),
     ),
@@ -519,6 +524,7 @@ test('airport radius is optional, inclusive and independent of scores and other 
     urban,
     {
       ...urbanDefaults(),
+      mode: 'cities',
       cities: [
         labels.cities.findIndex((c) => c.join(', ') === 'Grand Rapids, MI'),
       ],
@@ -546,7 +552,11 @@ const water = decodeWater(
   JSON.parse(data('water.json')),
   n,
 )
-const nearWater = { ...waterDefaults(), enabled: true }
+const nearWater = {
+  ...waterDefaults(),
+  enabled: true,
+  types: ['ocean', 'great', 'inland'],
+}
 test('shorelines include all five Great Lakes, both coasts and inland lakes irrespective of access or name', () => {
   for (const [city, state, name] of [
     ['Seneca', 'SC', 'Lake Keowee'],
@@ -584,7 +594,7 @@ test('shoreline radius includes its boundary, matches any selected type and resp
     enabled: false,
     miles: 10,
     acres: 5000,
-    types: ['ocean', 'great', 'inland'],
+    types: [],
   })
   assert.equal(waterMask(water, waterDefaults()), undefined)
   const mask = waterMask(water, nearWater)
@@ -643,4 +653,18 @@ test('shorelines combine with airport exclusions and preserve rankings by origin
           : -1),
     ),
   )
+})
+test('Need cutoffs shown in the panel match the places each Need keeps', () => {
+  const cutoffs = needCutoffs(raw, values)
+  for (let j = 0; j < walkabilityLayer; j++) {
+    const p = defaults()
+    p[j].required = true
+    const { scores } = calculate(values, p)
+    for (let i = 0; i < n; i++) {
+      const value = raw[i * layerCount + j]
+      const near =
+        j < 2 ? value >= 0 && value <= cutoffs[j] : value >= cutoffs[j]
+      if (near !== scores[i] >= 0) assert.fail(`layer ${j}, hex ${i}`)
+    }
+  }
 })

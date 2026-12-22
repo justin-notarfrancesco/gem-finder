@@ -1,11 +1,25 @@
 import { useMemo, useState } from 'react'
-import { Building2, ChevronDown, X } from 'lucide-react'
+import { Building2, X } from 'lucide-react'
+import { FilterCard, Segments } from './controls'
 import type { Grid } from './data'
 import type { UrbanSettings } from './urban'
 
-const populationOptions = [100000, 250000, 500000, 1000000]
 const populationLabel = (value: number) =>
   value === 1000000 ? '1M+' : value / 1000 + 'k+'
+const populationOptions = [100000, 250000, 500000, 1000000].map(
+  (value) => [value, populationLabel(value)] as const,
+)
+const modes = [
+  ['off', 'None'],
+  ['population', 'By size'],
+  ['cities', 'By name'],
+] as const
+const distances = [
+  [3, '3 mi'],
+  [5, '5 mi'],
+  [10, '10 mi'],
+  ['whole', 'All suburbs'],
+] as const
 function normalize(value: string) {
   return value
     .toLowerCase()
@@ -49,155 +63,123 @@ export default function UrbanFilter({
       : mode === 'off' || !cities.length
         ? 'None'
         : cities.length === 1
-          ? '1 city'
+          ? g.cities[cities[0]].join(', ')
           : cities.length + ' cities'
+  const active = mode === 'population' || (mode === 'cities' && !!cities.length)
   const isRural =
     mode === 'cities' && cities.some((j) => g.urban.places[j]?.[0] === -1)
   return (
-    <details
-      className="states urban"
-      onToggle={(e) => {
-        if (!e.currentTarget.open) setQuery('')
-      }}
+    <FilterCard
+      icon={Building2}
+      title="Avoid cities"
+      summary={summary}
+      active={active}
+      onClose={() => setQuery('')}
     >
-      <summary>
-        <Building2 size={16} />
-        Exclude urban areas<small>{summary}</small>
-        <ChevronDown size={16} />
-      </summary>
-      <div className="state-options">
-        <div
-          className="urban-switch"
-          role="group"
-          aria-label="Urban exclusion mode"
-        >
-          {(['cities', 'population', 'off'] as const).map((key) => (
-            <button
-              key={key}
-              aria-pressed={mode === key}
-              onClick={() => change({ mode: key })}
-            >
-              {key === 'cities'
-                ? 'Cities'
-                : key === 'population'
-                  ? 'Population'
-                  : 'Off'}
-            </button>
-          ))}
-        </div>
-        {mode === 'cities' && (
-          <>
-            <input
-              type="search"
-              placeholder="Add a city or town"
-              aria-label="Add a city or town to exclude"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && results.length) {
-                  e.preventDefault()
-                  add(results[0])
-                }
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  setQuery('')
-                }
-              }}
-            />
-            {query.trim() && (
-              <div className="state-list urban-results">
-                {results.map((j) => (
-                  <button key={j} onClick={() => add(j)}>
-                    {g.cities[j].join(', ')}
-                  </button>
-                ))}
-                {!results.length && <p>No other matching places</p>}
-              </div>
-            )}
-            {cities.length > 0 && (
-              <div className="urban-chips">
-                {cities.map((j) => {
-                  const name = g.cities[j].join(', ')
-                  return (
-                    <button
-                      key={j}
-                      aria-label={'Remove ' + name}
-                      onClick={() =>
-                        change({ cities: cities.filter((i) => i !== j) })
-                      }
-                    >
-                      {name}
-                      <X size={14} />
-                    </button>
-                  )
-                })}
-                <button
-                  className="link"
-                  onClick={() => {
-                    change({ cities: [] })
-                    setQuery('')
-                  }}
-                >
-                  Clear cities
-                </button>
-              </div>
-            )}
-          </>
-        )}
-        {mode === 'population' && (
-          <>
-            <label className="urban-threshold">
-              Urban area population
-              <select
-                value={threshold}
-                onChange={(e) => change({ threshold: +e.target.value })}
-              >
-                {populationOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p.toLocaleString('en-US')}+
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>
-              {g.urban.areas.filter((a) => a.population >= threshold).length}{' '}
-              urban areas meet this 2020 Census threshold. Distances start at
-              their named cities’ limits.
-            </p>
-          </>
-        )}
-        {mode !== 'off' && (
-          <>
-            <strong>Distance from city limits</strong>
-            <div
-              className="urban-distance"
-              role="group"
-              aria-label="Distance from city limits"
-            >
-              {([3, 5, 10, 'whole'] as const).map((d) => (
-                <button
-                  key={d}
-                  aria-pressed={distance === d}
-                  onClick={() => change({ distance: d })}
-                >
-                  {d === 'whole' ? 'Full area' : d + ' mi'}
+      <Segments
+        label="Cities to avoid"
+        options={modes}
+        value={mode}
+        change={(key) => change({ mode: key })}
+      />
+      {mode === 'cities' && (
+        <>
+          <input
+            type="search"
+            placeholder="Add a city or town"
+            aria-label="Add a city or town to exclude"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results.length) {
+                e.preventDefault()
+                add(results[0])
+              }
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                setQuery('')
+              }
+            }}
+          />
+          {query.trim() && (
+            <div className="city-results">
+              {results.map((j) => (
+                <button key={j} onClick={() => add(j)}>
+                  {g.cities[j].join(', ')}
                 </button>
               ))}
+              {!results.length && <p>No other matching places</p>}
             </div>
-            <p>
-              {distance === 'whole'
-                ? 'Hide the city and every hex touching its Census urban area, including suburbs across state lines.'
-                : 'Hide the city and nearby hexes in its Census urban area, even across state lines. Distance is measured to each hex center.'}
-            </p>
-            {isRural && (
-              <p>
-                Outside Census urban areas, distances apply in all directions.
-                Full area covers the town itself.
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </details>
+          )}
+          {cities.length > 0 && (
+            <div className="chips removable">
+              {cities.map((j) => {
+                const name = g.cities[j].join(', ')
+                return (
+                  <button
+                    key={j}
+                    aria-label={'Remove ' + name}
+                    onClick={() =>
+                      change({ cities: cities.filter((i) => i !== j) })
+                    }
+                  >
+                    {name}
+                    <X size={14} />
+                  </button>
+                )
+              })}
+              <button
+                className="link"
+                onClick={() => {
+                  change({ cities: [] })
+                  setQuery('')
+                }}
+              >
+                Clear cities
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {mode === 'population' && (
+        <>
+          <h3>Urban areas with at least</h3>
+          <Segments
+            label="Minimum urban area population"
+            options={populationOptions}
+            value={threshold}
+            change={(value) => change({ threshold: value })}
+          />
+        </>
+      )}
+      {active && (
+        <>
+          <h3>Stay this far from city limits</h3>
+          <Segments
+            label="Distance from city limits"
+            options={distances}
+            value={distance}
+            change={(value) => change({ distance: value })}
+          />
+        </>
+      )}
+      <p>
+        {!active
+          ? mode === 'cities'
+            ? 'Add the cities you want to stay away from.'
+            : 'Hide cities and their suburbs from the map.'
+          : distance === 'whole'
+            ? 'Hides each city and all of its suburbs, even across state lines.'
+            : `Hides each city and its suburbs within ${distance} miles, even across state lines.`}
+        {mode === 'population' &&
+          ` ${g.urban.areas.filter((a) => a.population >= threshold).length} urban areas match (2020 Census).`}
+      </p>
+      {isRural && (
+        <p>
+          For a town outside any urban area, the distance applies in every
+          direction. All suburbs covers just the town.
+        </p>
+      )}
+    </FilterCard>
   )
 }

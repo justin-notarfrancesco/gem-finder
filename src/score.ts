@@ -9,8 +9,8 @@ export const names = [
   'Target',
   'Libraries',
   'Coffee shops',
-  'Terrain variability',
-  'EPA walkability',
+  'Hilly terrain',
+  'Walkability',
 ]
 export const layerCount = names.length
 export const walkabilityLayer = 5
@@ -26,11 +26,25 @@ export function walkCutoff(p: Preference) {
 export function belowMinimum(value: number, j: number, p: Preference) {
   if (!p.on || !p.required) return false
   if (j !== walkabilityLayer) return value < 0.5
-  // Checking Must have alone preserves the original exact EPA preset.
+  // Choosing Need alone preserves the original exact EPA preset.
   return p.walkMinimum === undefined
     ? value < defaultWalkThreshold
     : walkPoints(value) < p.walkMinimum
 }
+// The raw value where each Need cutoff falls: the farthest qualifying store
+// distance, or the smallest qualifying count or measurement.
+export function needCutoffs(raw: Float32Array, values: Float32Array) {
+  return names.map((_, j) => {
+    const farthest = j < 2
+    let cutoff = farthest ? -Infinity : Infinity
+    for (let k = j; k < raw.length; k += layerCount) {
+      if (values[k] < 0.5) continue
+      if (farthest ? raw[k] > cutoff : raw[k] < cutoff) cutoff = raw[k]
+    }
+    return cutoff
+  })
+}
+// Every active preference counts equally, so the panel never changes weight.
 export const defaults = (): Preference[] =>
   names.map(() => ({ on: true, weight: 3, required: false }))
 export type Result = {
