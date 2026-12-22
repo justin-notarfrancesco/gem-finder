@@ -14,7 +14,7 @@ npm run build
 npm run preview
 ```
 
-Open the URL printed by Vite. Serve the build output over HTTP at the site root. WebGL 2 is required. Zooming to street level requests ordinary map tiles from OpenStreetMap. Regional cartography, fonts, boundaries, search and metrics are bundled. No slider or checkbox makes a data request. The private hosted copy uses the hosting service's owner access check.
+Open the URL printed by Vite. Serve the build output over HTTP at the site root. WebGL 2 is required. Zooming to street level requests ordinary map tiles from OpenStreetMap. Regional cartography, fonts, boundaries, search and metrics are bundled. No slider or checkbox makes a data request. The public hosted copy runs on Vercel at https://gem-finder-green.vercel.app. Deploy updates with `vercel deploy --prod`.
 
 ## How to use it
 
