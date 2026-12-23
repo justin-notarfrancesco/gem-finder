@@ -8,8 +8,8 @@ export const extent: [[number, number], [number, number]] = [
   [-105.1, 24.4],
   [-66.85, 49.5],
 ]
-const land = '#f3f2eb',
-  water = '#cce4ee'
+const land = '#eceeeb',
+  water = '#d5dfe3'
 function feature(
   kind: string,
   color: string,
@@ -69,17 +69,17 @@ export const style: StyleSpecification = {
     },
     feature('land', land),
     feature('lakes', water),
-    feature('rivers', '#b2d7e5', 1, 4.3),
-    feature('roads', '#e2ddcf', 1, 5),
+    feature('rivers', '#c0ced4', 1, 4.3),
+    feature('roads', '#d9dcd8', 1, 5),
     {
       id: 'streets',
       type: 'raster',
       source: 'osm',
       minzoom: 8,
-      paint: { 'raster-saturation': -0.62, 'raster-opacity': 0.92 },
+      paint: { 'raster-saturation': -0.85, 'raster-opacity': 0.92 },
     },
-    feature('states', 'rgba(78,97,89,0.52)', 1.1),
-    feature('borders', '#869c99', 1.6),
+    feature('states', 'rgba(48,66,60,0.5)', 1.1),
+    feature('borders', '#7d8d87', 1.6),
   ],
 }
 const states: [string, number, number][] = [
@@ -227,7 +227,7 @@ export function textOverlay(map: MLMap, canvas: HTMLCanvasElement, g: Grid) {
         ' ' +
         size +
         'px ' +
-        (sea ? 'Georgia' : '"DM Sans Variable", sans-serif')
+        (sea ? 'Georgia' : '"Overpass Variable", sans-serif')
       ctx.letterSpacing = city ? '0px' : sea ? '2.8px' : '1.5px'
       const width = ctx.measureText(name).width
       for (const off of city ? [8, -width - 8] : [-width / 2]) {
@@ -254,11 +254,7 @@ export function textOverlay(map: MLMap, canvas: HTMLCanvasElement, g: Grid) {
           ? 'rgba(255,255,255,.94)'
           : 'rgba(255,255,255,.48)'
         ctx.lineWidth = city ? 3.5 : 2.6
-        ctx.fillStyle = city
-          ? '#293e41'
-          : sea
-            ? '#6596a9'
-            : 'rgba(51,74,65,.75)'
+        ctx.fillStyle = city ? '#14231f' : sea ? '#6b858f' : 'rgba(32,48,43,.8)'
         if (!sea) ctx.strokeText(name, x + off, y)
         ctx.fillText(name, x + off, y)
         if (city) {

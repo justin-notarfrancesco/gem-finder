@@ -20,6 +20,7 @@ import { label, locateCell, ring, type Grid } from './data'
 import { hexLayer } from './hexLayer'
 import { palette, type Result, type RGBA } from './score'
 
+// A negative index returns the map to the whole region.
 export type Target = { i: number; zoom?: number }
 type Props = {
   grid: Grid
@@ -141,7 +142,10 @@ function SearchBox({
               </button>
             ))
           ) : (
-            <span>No matching cities in this region</span>
+            <span>
+              No match. Gem Finder covers only the US Eastern and Central time
+              zones.
+            </span>
           )}
         </div>
       )}
@@ -266,7 +270,7 @@ export default function MapView({
   useEffect(() => {
     if (!ready) return
     const scores = result.scores
-    fills.current!.update(scores, opacity * (street ? 0.52 : 1))
+    fills.current!.update(scores, opacity * (street ? 0.4 : 1))
     const focus =
       selection >= 0 && scores[selection] >= 0
         ? [4, 2].map(
@@ -276,7 +280,7 @@ export default function MapView({
                 data: [ring(g, selection)],
                 getPolygon: (p) => p,
                 positionFormat: 'XY',
-                getLineColor: width === 4 ? [255, 255, 255] : [9, 52, 46],
+                getLineColor: width === 4 ? [255, 255, 255] : [20, 35, 31],
                 filled: false,
                 lineWidthUnits: 'pixels',
                 getLineWidth: width,
@@ -331,6 +335,7 @@ export default function MapView({
             ? [0, -container.current!.clientHeight * 0.26]
             : [-Math.min(185, container.current!.clientWidth * 0.3), 0],
       })
+    else fit(map.current, 800)
   }, [target, g])
   return (
     <section className="map" aria-label="Interactive Gem Score map">
@@ -470,8 +475,22 @@ export default function MapView({
             <span key={v}>{v}</span>
           ))}
         </div>
+        <div className="row meaning">
+          <span>Lower match</span>
+          <span>Better match</span>
+        </div>
       </div>
       <div className="credit">
+        Made by{' '}
+        <a
+          className="maker"
+          href="https://notar.nyc"
+          target="_blank"
+          rel="noopener"
+        >
+          Justin Notarfrancesco
+        </a>{' '}
+        ·{' '}
         <a
           href="https://www.naturalearthdata.com/"
           target="_blank"

@@ -28,6 +28,12 @@ Open the URL printed by Vite. Serve the build output over HTTP at the site root.
 - Hover over a hex for a quick score. Use the frame button to fit the region or the layers button to change opacity and regional labels. On phones the controls open in a bottom sheet.
 - In development, the browser console reports the time from each filter input to the next MapLibre render following the color update. This includes scoring, ranking and issuing the map draw, and excludes initial downloads and display hardware latency.
 
+## Brand
+
+- **Mark:** a gem cut to a hexagon, the shape of the map cells. `public/gem.svg` is the only source, and `public/icon-180.png` is exported from it.
+- **Color:** green is for controls and place signs. Pink is reserved for the Gem score and its map ramp. Interface colors are the tokens at the top of `src/styles.css`, the ramp is `palette` in `src/score.ts`, and the basemap is in `src/cartography.ts`.
+- **Type:** Overpass, descended from US highway sign lettering, sets headings, place names and scores. DM Sans sets everything else.
+
 ## Data and method
 
 The grid uses the current-time grouping in [Timezone Boundary Builder 2026f](https://github.com/evansiroky/timezone-boundary-builder/releases/tag/2026f) intersected by center with [2024 Census county cartographic boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html). This includes Detroit, Indianapolis and the other US subzones following the same clocks. Coastal hexes may extend over water. [2024 Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) internal points represent cities, towns and census-designated places. A place point is an approximation of its center.
@@ -90,4 +96,6 @@ The [quality report](public/data/quality.json) contains counts, raw quartiles, e
 
 ## Credits
 
-MapLibre GL JS and deck.gl render the map. [Natural Earth](https://www.naturalearthdata.com/) provides public domain regional cartography. Street tiles and OpenStreetMap-derived data are © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Timezone Boundary Builder data is ODbL. [Overture attribution and data licensing](https://docs.overturemaps.org/attribution/) apply to the Places snapshot and its underlying providers. Census and USGS data are public domain. The bundled fonts are DM Sans and Manrope from Fontsource.
+Made by [Justin Notarfrancesco](https://notar.nyc).
+
+MapLibre GL JS and deck.gl render the map. [Natural Earth](https://www.naturalearthdata.com/) provides public domain regional cartography. Street tiles and OpenStreetMap-derived data are © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Timezone Boundary Builder data is ODbL. [Overture attribution and data licensing](https://docs.overturemaps.org/attribution/) apply to the Places snapshot and its underlying providers. Census and USGS data are public domain. The bundled fonts are DM Sans and Overpass from Fontsource.

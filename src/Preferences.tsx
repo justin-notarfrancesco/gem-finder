@@ -49,7 +49,7 @@ export default function PreferenceRow({
     <div className={'preference' + (p.on ? '' : ' off')}>
       <div className="row">
         <div className="layer-title" title={descriptions[j]}>
-          <span className={'layer-icon tone-' + j}>
+          <span className="layer-icon">
             <Icon size={18} strokeWidth={2} />
           </span>
           <strong>{names[j]}</strong>

@@ -1,7 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 40" fill="none">
-<path fill="#0b745b" d="m1 14 9-12h24l9 12-21 24z"/>
-<path fill="#30be90" d="M1 14 10 2l4 12z"/><path fill="#0a966f" d="M10 2h12l-8 12z"/>
-<path fill="#77e1b0" d="m14 14 8-12 8 12z"/><path fill="#38bf8d" d="M22 2h12l-4 12z"/>
-<path fill="#1ba778" d="m34 2 9 12H30z"/><path fill="#088764" d="M1 14h13l8 24z"/>
-<path fill="#13ad7b" d="m14 14 8 24 8-24z"/><path fill="#05634e" d="M30 14h13L22 38z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+<polygon fill="#8ad9b8" points="22.0,1.0 40.19,11.5 34.12,15.0 22.0,8.0"/>
+<polygon fill="#57b892" points="40.19,11.5 40.19,32.5 34.12,29.0 34.12,15.0"/>
+<polygon fill="#379a76" points="40.19,32.5 22.0,43.0 22.0,36.0 34.12,29.0"/>
+<polygon fill="#2c8866" points="22.0,43.0 3.81,32.5 9.88,29.0 22.0,36.0"/>
+<polygon fill="#45a883" points="3.81,32.5 3.81,11.5 9.88,15.0 9.88,29.0"/>
+<polygon fill="#b2ead1" points="3.81,11.5 22.0,1.0 22.0,8.0 9.88,15.0"/>
+<polygon fill="#f58fb1" points="22.0,8.0 34.12,15.0 22,22"/>
+<polygon fill="#e4628f" points="34.12,15.0 34.12,29.0 22,22"/>
+<polygon fill="#cc4077" points="34.12,29.0 22.0,36.0 22,22"/>
+<polygon fill="#b92f69" points="22.0,36.0 9.88,29.0 22,22"/>
+<polygon fill="#d95284" points="9.88,29.0 9.88,15.0 22,22"/>
+<polygon fill="#fbb0c8" points="9.88,15.0 22.0,8.0 22,22"/>
 </svg>

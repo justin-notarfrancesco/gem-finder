@@ -16,7 +16,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
-import '@fontsource-variable/manrope'
+import '@fontsource-variable/overpass'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import {
@@ -336,8 +336,19 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> ·{' '}
           <a href="https://www.naturalearthdata.com/">Natural Earth</a>
         </p>
+        <Author />
       </article>
     </dialog>
+  )
+}
+function Author() {
+  return (
+    <p className="author">
+      Made by{' '}
+      <a href="https://notar.nyc" target="_blank" rel="noopener">
+        Justin Notarfrancesco
+      </a>
+    </p>
   )
 }
 function App({ g }: { g: Grid }) {
@@ -398,16 +409,20 @@ function App({ g }: { g: Grid }) {
     setSheet(false)
     if (i >= 0 && zoom) setTarget({ i })
   }
+  function closeDetails() {
+    select(-1)
+    setTarget({ i: -1 })
+  }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape' && !about) {
-        select(-1)
+        if (selected >= 0) closeDetails()
         setSheet(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [about])
+  }, [about, selected])
   return (
     <main
       className={(collapsed ? 'collapsed ' : '') + (sheet ? 'sheet-open' : '')}
@@ -415,8 +430,11 @@ function App({ g }: { g: Grid }) {
       <aside className="sidebar" aria-label="Gem Finder controls">
         <header>
           <div className="brand">
-            <img src="/gem.svg" alt="" width={37} height={34} />
-            <h1>Gem Finder</h1>
+            <img src="/gem.svg" alt="" width={40} height={40} />
+            <div>
+              <h1>Gem Finder</h1>
+              <p>Places to live, scored your way</p>
+            </div>
           </div>
           <button
             className="icon hide-side"
@@ -483,7 +501,7 @@ function App({ g }: { g: Grid }) {
           ) : (
             <>
               <div className="section-title row">
-                <h2>Top 25 hexes</h2>
+                <h2>Top 25 places</h2>
                 <span className="muted">Gem score</span>
               </div>
               <ol>
@@ -513,9 +531,12 @@ function App({ g }: { g: Grid }) {
         </div>
         <footer>
           <div>
-            <Hexagon size={17} />
-            <strong>{result.count.toLocaleString('en-US')}</strong> matching
-            hexes
+            <div className="count">
+              <Hexagon size={17} />
+              <strong>{result.count.toLocaleString('en-US')}</strong> places
+              match
+            </div>
+            <p>in the US Eastern and Central time zones</p>
           </div>
           <button
             className="icon"
@@ -551,13 +572,13 @@ function App({ g }: { g: Grid }) {
             i={selected}
             prefs={prefs}
             result={result}
-            close={() => select(-1)}
+            close={closeDetails}
           />
         )}
         {!result.count && (
           <div className="notice floating">
             <strong>
-              {result.total ? 'No matching hexes' : 'No preferences selected'}
+              {result.total ? 'No matching places' : 'No preferences selected'}
             </strong>
             <span>
               {result.total

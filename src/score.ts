@@ -111,16 +111,17 @@ export function calculate(
     }
   return { scores, top, count, total }
 }
+// Pale rose to deep tourmaline. Lightness falls at every step.
 export const palette = [
-  '#f0e6bb',
-  '#d7e4a9',
-  '#a7d99e',
-  '#72c998',
-  '#3eb488',
-  '#149877',
-  '#007961',
-  '#005d50',
-  '#003e38',
+  '#f1e3de',
+  '#efd2cf',
+  '#ecbbbf',
+  '#e59bab',
+  '#d97394',
+  '#c34c7c',
+  '#a02b64',
+  '#75164b',
+  '#470a31',
 ]
 export type RGBA = [number, number, number, number]
 export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
