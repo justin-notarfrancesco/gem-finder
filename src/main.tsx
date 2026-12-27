@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Plane,
@@ -360,6 +360,12 @@ function App({ g }: { g: Grid }) {
   const [about, setAbout] = useState(false),
     [collapsed, collapse] = useState(false),
     [sheet, setSheet] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  const offsets = useRef({ filters: 0, top: 0 })
+  // Return to where each tab was left, including after the panel was hidden.
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = offsets.current[tab]
+  }, [tab, sheet, collapsed])
   const [excluded, setExcluded] = useState(() => new Set<string>())
   const states = useMemo(
     () =>
@@ -463,7 +469,16 @@ function App({ g }: { g: Grid }) {
             </button>
           ))}
         </nav>
-        <div className="scroll" key={tab}>
+        <div
+          className="scroll"
+          key={tab}
+          ref={panel}
+          onScroll={(e) => {
+            // A hidden panel reports 0, which isn't where the user left it.
+            if (e.currentTarget.clientHeight)
+              offsets.current[tab] = e.currentTarget.scrollTop
+          }}
+        >
           {tab === 'filters' ? (
             <>
               <div className="section-title row">
