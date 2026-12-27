@@ -360,12 +360,27 @@ function App({ g }: { g: Grid }) {
   const [about, setAbout] = useState(false),
     [collapsed, collapse] = useState(false),
     [sheet, setSheet] = useState(false)
-  const panel = useRef<HTMLDivElement>(null)
+  const panels = {
+    filters: useRef<HTMLDivElement>(null),
+    top: useRef<HTMLDivElement>(null),
+  }
   const offsets = useRef({ filters: 0, top: 0 })
   // Return to where each tab was left, including after the panel was hidden.
   useLayoutEffect(() => {
-    if (panel.current) panel.current.scrollTop = offsets.current[tab]
+    const panel = panels[tab].current
+    if (panel) panel.scrollTop = offsets.current[tab]
   }, [tab, sheet, collapsed])
+  // Both panels stay mounted so open filter cards survive a tab switch.
+  const panelProps = (key: typeof tab) => ({
+    className: 'scroll',
+    hidden: tab !== key,
+    ref: panels[key],
+    onScroll: (e: React.UIEvent<HTMLDivElement>) => {
+      // A hidden panel reports 0, which isn't where the user left it.
+      if (e.currentTarget.clientHeight)
+        offsets.current[key] = e.currentTarget.scrollTop
+    },
+  })
   const [excluded, setExcluded] = useState(() => new Set<string>())
   const states = useMemo(
     () =>
@@ -469,80 +484,66 @@ function App({ g }: { g: Grid }) {
             </button>
           ))}
         </nav>
-        <div
-          className="scroll"
-          key={tab}
-          ref={panel}
-          onScroll={(e) => {
-            // A hidden panel reports 0, which isn't where the user left it.
-            if (e.currentTarget.clientHeight)
-              offsets.current[tab] = e.currentTarget.scrollTop
-          }}
-        >
-          {tab === 'filters' ? (
-            <>
-              <div className="section-title row">
-                <h2>What matters to you</h2>
-                <button className="link" onClick={reset}>
-                  <RotateCcw size={14} />
-                  Reset
+        <div {...panelProps('filters')}>
+          <div className="section-title row">
+            <h2>What matters to you</h2>
+            <button className="link" onClick={reset}>
+              <RotateCcw size={14} />
+              Reset
+            </button>
+          </div>
+          <p className="section-note">
+            Wants raise a place’s score. Needs also hide places that fall
+            short.
+          </p>
+          {prefs.map((p, j) => (
+            <PreferenceRow
+              key={j}
+              j={j}
+              p={p}
+              cutoff={cutoffs[j]}
+              change={(v) => change(j, v)}
+            />
+          ))}
+          <div className="section-title row">
+            <h2>Where to look</h2>
+          </div>
+          <StateFilter
+            states={states}
+            excluded={excluded}
+            update={setExcluded}
+          />
+          <UrbanFilter g={g} settings={urban} update={setUrban} />
+          <AirportFilter radius={airportRadius} update={setAirportRadius} />
+          <WaterFilter settings={water} update={setWater} />
+        </div>
+        <div {...panelProps('top')}>
+          <div className="section-title row">
+            <h2>Top 25 places</h2>
+            <span className="muted">Gem score</span>
+          </div>
+          <ol>
+            {result.top.map((i, k) => (
+              <li key={i}>
+                <button
+                  onClick={() => choose(i, true)}
+                  className={selected === i ? 'chosen' : ''}
+                >
+                  <span className="rank">{k + 1}</span>
+                  <span className="place">
+                    <strong>{label(g, i)}</strong>
+                    <small>
+                      {g.city[i] === 0xffff
+                        ? 'Outside Census places'
+                        : county(g, i)}
+                    </small>
+                  </span>
+                  <b>{result.scores[i].toFixed(1)}</b>
+                  <ChevronRight size={15} />
                 </button>
-              </div>
-              <p className="section-note">
-                Wants raise a place’s score. Needs also hide places that fall
-                short.
-              </p>
-              {prefs.map((p, j) => (
-                <PreferenceRow
-                  key={j}
-                  j={j}
-                  p={p}
-                  cutoff={cutoffs[j]}
-                  change={(v) => change(j, v)}
-                />
-              ))}
-              <div className="section-title row">
-                <h2>Where to look</h2>
-              </div>
-              <StateFilter
-                states={states}
-                excluded={excluded}
-                update={setExcluded}
-              />
-              <UrbanFilter g={g} settings={urban} update={setUrban} />
-              <AirportFilter radius={airportRadius} update={setAirportRadius} />
-              <WaterFilter settings={water} update={setWater} />
-            </>
-          ) : (
-            <>
-              <div className="section-title row">
-                <h2>Top 25 places</h2>
-                <span className="muted">Gem score</span>
-              </div>
-              <ol>
-                {result.top.map((i, k) => (
-                  <li key={i}>
-                    <button
-                      onClick={() => choose(i, true)}
-                      className={selected === i ? 'chosen' : ''}
-                    >
-                      <span className="rank">{k + 1}</span>
-                      <span className="place">
-                        <strong>{label(g, i)}</strong>
-                        <small>
-                          {g.city[i] === 0xffff
-                            ? 'Outside Census places'
-                            : county(g, i)}
-                        </small>
-                      </span>
-                      <b>{result.scores[i].toFixed(1)}</b>
-                      <ChevronRight size={15} />
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
+              </li>
+            ))}
+          </ol>
         </div>
         <footer>
           <div>
