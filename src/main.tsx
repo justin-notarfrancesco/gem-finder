@@ -193,7 +193,7 @@ function Detail({
         </div>
         {town && (
           <p>
-            {town.name}, with {town.venues} independent spots downtown
+            {town.name}, with {town.venues} independent spots around its center
           </p>
         )}
       </div>
@@ -359,13 +359,14 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         </p>
         <h3>Small towns and quiet surroundings</h3>
         <p>
-          A lively small town has at least five independent cafés, bookstores,
-          galleries, theaters, music shops, markets, makers and similar spots
-          within half a mile, and no more than 100,000 people within seven
-          miles. Its strength ranks those spots relative to nearby population,
-          then fades to zero {townMiles} miles away. Details name the town that
-          gives a hex its best score, which may not be the nearest. Mapping is
-          uneven, so some lively towns are missing.
+          A lively small town has a cluster of independent cafés, bookstores,
+          galleries, theaters, music shops, markets, makers and similar spots,
+          and no more than 100,000 people within seven miles. Its strength
+          averages 12 ways of defining that cluster and comparing it with nearby
+          population, so no single definition decides the order. The score fades
+          to zero {townMiles} miles away. Details name the town that gives a hex
+          its best score, which may not be the nearest. Mapping is uneven, so
+          some lively towns are missing, and gaps of a point or so mean little.
         </p>
         <p>
           Quiet surroundings limits residents per square mile, averaged from the

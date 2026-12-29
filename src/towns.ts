@@ -1,6 +1,6 @@
 // The small town behind each hex's lively score, and how many people live around the hex.
 export type SmallTowns = {
-  // Name, state and independent venues within half a mile of the center.
+  // Name, state and independent venues within three quarters of a mile of the center.
   names: [string, string, number][]
   index: Uint16Array
   tenths: Uint16Array

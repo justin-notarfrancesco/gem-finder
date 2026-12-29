@@ -13,15 +13,20 @@ from grid import CACHE, OUT, read_shapes, sphere
 from metrics import chord, miles, normalize
 from walkability import LAYER, database
 
-# A center is five or more independent venues of three or more kinds within half a
-# mile, at least three of them not cafés.
-CENTER_MILES = 0.5
-VENUES, KINDS, BEYOND_CAFES = 5, 3, 3
+# No single definition of a lively center is right, so strength is the average over
+# several. Each pair is a radius in miles and the fewest independent venues inside it.
+# Every center also needs three kinds of venue and three venues that are not cafés.
+CENTERS = [(0.35, 5), (0.5, 5), (0.5, 8), (0.75, 8)]
+KINDS, BEYOND_CAFES = 3, 3
+# How strongly nearby population discounts the venue count.
+DISCOUNTS = [0.25, 0.5, 0.75]
 # "Small" means at most this many residents within seven miles of the center.
 TOWN_MILES = 7
 MAX_RESIDENTS = 100_000
-# The score fades to zero at this distance. Keep in step with townMiles in src/score.ts.
-REACH = 15
+# The score averages a fade to zero at each distance. Keep the largest in step with
+# townMiles in src/score.ts.
+FADES = [10, 15]
+REACH = max(FADES)
 NONE = 65535
 
 KIND = {
@@ -106,22 +111,40 @@ def residents(xyz):
     )
 
 
+def fade(away):
+    return np.mean([np.maximum(0, 1 - away / limit) for limit in FADES], axis=0)
+
+
 def towns():
     xy, xyz, kinds = independents()
     codes = np.unique(kinds, return_inverse=True)[1]
     cafe = kinds == "café"
-    near = cKDTree(xyz).query_ball_point(xyz, chord(CENTER_MILES))
-    size = np.array([len(i) for i in near])
-    center = np.flatnonzero(
-        (size >= VENUES)
-        & (np.array([(~cafe[i]).sum() for i in near]) >= BEYOND_CAFES)
-        & (np.array([len(set(codes[i])) for i in near]) >= KINDS)
-    )
+    tree = cKDTree(xyz)
+    sizes, qualifies = [], []
+    for radius, venues in CENTERS:
+        near = tree.query_ball_point(xyz, chord(radius))
+        size = np.array([len(i) for i in near])
+        sizes.append(size)
+        qualifies.append(
+            (size >= venues)
+            & (np.array([(~cafe[i]).sum() for i in near]) >= BEYOND_CAFES)
+            & (np.array([len(set(codes[i])) for i in near]) >= KINDS)
+        )
+    center = np.flatnonzero(np.any(qualifies, axis=0))
     people = residents(xyz[center])
     small = people <= MAX_RESIDENTS
     center, people = center[small], people[small]
-    # Venues per resident, damped so a hamlet with few people cannot dominate.
-    strength = rankdata(size[center] / np.sqrt(np.maximum(people, 3000))) / len(center)
+    # Rank venues per resident under each definition. A place that misses one scores
+    # zero there. The population floor stops a tiny hamlet from dominating.
+    strength = np.zeros(len(center))
+    for size, ok in zip(sizes, qualifies):
+        ok = ok[center]
+        for power in DISCOUNTS:
+            value = size[center[ok]] / np.maximum(people[ok], 3000) ** power
+            strength[ok] += rankdata(value) / ok.sum()
+    strength /= len(CENTERS) * len(DISCOUNTS)
+    # Report venues within the widest radius.
+    size = sizes[-1]
 
     grid = np.load(CACHE / "grid.npz")
     hexes = sphere(grid["xy"])
@@ -135,9 +158,12 @@ def towns():
             if not options:
                 continue
             away = miles(np.linalg.norm(xyz[center[options]] - hexes[i], axis=1))
-            value = strength[options] * (1 - away / REACH)
+            value = strength[options] * fade(away)
             k = value.argmax()
             score[i], best[i] = value[k], options[k]
+    # Average the score itself with its percentile among hexes in reach of a town.
+    reached = score > 0
+    score[reached] = (score[reached] + rankdata(score[reached]) / reached.sum()) / 2
 
     # Name each center after the nearest Census place.
     labels = json.loads((OUT / "labels.json").read_text())["cities"]

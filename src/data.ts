@@ -30,7 +30,7 @@ export type Grid = {
   values: Float32Array
 }
 async function get(name: string) {
-  const r = await fetch('/data/' + name + '?v=towns-1')
+  const r = await fetch('/data/' + name + '?v=towns-2')
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r

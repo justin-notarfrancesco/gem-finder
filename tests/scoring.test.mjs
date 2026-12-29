@@ -835,7 +835,8 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
     ['Black Mountain', 'NC'],
     ['Brattleboro', 'VT'],
   ]) {
-    assert.ok(best(town, city, state) <= 100, city)
+    // Top 1% of matches. An exact rank would tie the method to these examples.
+    assert.ok(best(town, city, state) <= town.count / 100, city)
     assert.ok(best(metro, city, state) > 1000, city)
   }
 })
