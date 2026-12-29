@@ -213,6 +213,18 @@ nav button[aria-pressed='true']:after {
   color: var(--sub);
   margin: -8px 0 8px;
 }
+.presets {
+  margin: -4px 0 14px;
+}
+.presets p {
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--sub);
+}
+.presets + .section-note {
+  margin-top: 0;
+}
 .layer-group + .layer-group {
   margin-top: 10px;
 }
@@ -239,6 +251,10 @@ nav button[aria-pressed='true']:after {
   gap: 8px;
   font-size: 0.9rem;
   white-space: nowrap;
+}
+.preference .layer-title strong {
+  white-space: normal;
+  line-height: 1.2;
 }
 .preference > p,
 .preference > .slider {

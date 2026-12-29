@@ -1,0 +1,47 @@
+import { Trees } from 'lucide-react'
+import { FilterCard, Slider } from './controls'
+import type { QuietSettings } from './towns'
+
+const most = 1000
+const step = 50
+
+export default function QuietFilter({
+  quiet,
+  update,
+}: {
+  quiet: QuietSettings
+  update: (next: QuietSettings) => void
+}) {
+  const { enabled, people } = quiet
+  const limit = people.toLocaleString('en-US')
+  return (
+    <FilterCard
+      icon={Trees}
+      title="Quiet surroundings"
+      summary={enabled ? `Up to ${limit} / sq mi` : 'Any'}
+      active={enabled}
+    >
+      <Slider
+        id="quiet-people"
+        label="Most people per square mile"
+        text={enabled ? limit : 'Any'}
+        min={step}
+        max={most + step}
+        step={step}
+        value={enabled ? people : most + step}
+        ends={[String(step), 'Any']}
+        change={(value) =>
+          update(
+            value > most
+              ? { ...quiet, enabled: false }
+              : { enabled: true, people: value },
+          )
+        }
+      />
+      <p>
+        Counts residents in and around the hex. Lower is more rural, and 250
+        still allows homes near a village.
+      </p>
+    </FilterCard>
+  )
+}

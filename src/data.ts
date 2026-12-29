@@ -1,11 +1,13 @@
 import { decodeWater, type WaterData } from './water'
 import type { UrbanIndex } from './urban'
+import { decodeTowns, type SmallTowns } from './towns'
 import { layerCount } from './score'
 type Label = [string, string]
 export type Town = [number, string, number, number]
 type Airport = { code: string; name: string }
 export type Grid = {
   water: WaterData
+  smallTowns: SmallTowns
   airports: Airport[]
   airportTenths: Uint16Array
   nearestAirport: Uint8Array
@@ -28,7 +30,7 @@ export type Grid = {
   values: Float32Array
 }
 async function get(name: string) {
-  const r = await fetch('/data/' + name + '?v=chains-1')
+  const r = await fetch('/data/' + name + '?v=towns-1')
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -63,6 +65,8 @@ export async function load(): Promise<Grid> {
     airportData,
     shoreNames,
     shores,
+    townNames,
+    townData,
   ] = await Promise.all([
     get('grid.json').then((r) => r.json()),
     unpack('grid.bin'),
@@ -80,6 +84,10 @@ export async function load(): Promise<Grid> {
     unpack('airports.bin'),
     get('water.json').then((r) => r.json() as Promise<string[]>),
     unpack('water.bin'),
+    get('small-towns.json').then(
+      (r) => r.json() as Promise<SmallTowns['names']>,
+    ),
+    unpack('small-towns.bin'),
   ])
   if (
     airportData.byteLength !== n * 3 ||
@@ -100,6 +108,7 @@ export async function load(): Promise<Grid> {
     n,
     airports,
     water: decodeWater(shores, shoreNames, n),
+    smallTowns: decodeTowns(townData, townNames, n),
     airportTenths: new Uint16Array(airportData, 0, n),
     nearestAirport: new Uint8Array(airportData, 2 * n, n),
     urban,

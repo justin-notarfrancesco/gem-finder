@@ -5,11 +5,13 @@ import {
   Dumbbell,
   Footprints,
   Mountain,
+  Store,
   Target as Bullseye,
 } from 'lucide-react'
 import { Segments, Slider } from './controls'
 import {
   distanceLayers,
+  livelyLayer,
   names,
   terrainLayer,
   walkabilityLayer,
@@ -25,6 +27,7 @@ const icons = [
   Coffee,
   Mountain,
   Footprints,
+  Store,
 ]
 export const descriptions = [
   'Miles to the nearest Trader Joe’s, ALDI or Lidl',
@@ -34,6 +37,7 @@ export const descriptions = [
   'Coffee shops within 5 miles',
   'Elevation standard deviation in meters',
   'EPA National Walkability Index. A rating of 1 scores 0 and 20 scores 100.',
+  'Independent shops, arts venues and cafés in a small town within 15 miles, relative to its population. Closer scores higher.',
 ]
 const levels = [
   ['off', 'Off'],
@@ -44,8 +48,9 @@ const levels = [
 const places = ['a Trader Joe’s, ALDI or Lidl', 'a Target', 'a club']
 
 function needText(j: number, cutoff: number) {
-  if (j < distanceLayers)
-    return `Only within ${cutoff} mi of ${places[j]}`
+  if (j < distanceLayers) return `Only within ${cutoff} mi of ${places[j]}`
+  if (j === livelyLayer)
+    return `Only within ${cutoff} mi of a lively small town`
   if (j === terrainLayer) return 'Only the hillier half of the region'
   const [one, many] =
     j === 3 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']

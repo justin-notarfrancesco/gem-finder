@@ -16,6 +16,12 @@ nwr["shop"]["brand"~"^(aldi|lidl)$",i]{BBOX};
 nwr["shop"="supermarket"]["name"~"^(aldi|lidl)$",i]{BBOX};
 nwr["leisure"~"^(fitness_centre|sports_centre)$"]["name"~"life ?time|equinox|midtown athletic|villa ?sport|chelsea piers|vida fitness|st\\\\. james|east bank club|houstonian|lakeshore sport",i]{BBOX};
 """,
+    "towns-osm.json": f"""
+nwr["shop"~"^(books|music|antiques|art|craft|pottery|farm|cheese|health_food)$"]["name"]{BBOX};
+nwr["tourism"="gallery"]["name"]{BBOX};
+nwr["amenity"~"^(arts_centre|theatre|cinema|music_venue|marketplace)$"]["name"]{BBOX};
+nwr["craft"~"^(brewery|winery|distillery|cider)$"]["name"]{BBOX};
+""",
 }
 
 

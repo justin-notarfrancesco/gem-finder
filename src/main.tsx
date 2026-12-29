@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import {
   Plane,
   Waves,
+  Store,
+  Trees,
   Footprints,
   SlidersHorizontal,
   Trophy,
@@ -35,6 +37,8 @@ import {
   walkCutoff,
   walkPoints,
   walkabilityLayer,
+  livelyLayer,
+  townMiles,
   needCutoffs,
   rawText,
   contributions,
@@ -47,6 +51,16 @@ import StateFilter, { stateNames } from './StateFilter'
 import AirportFilter from './AirportFilter'
 import UrbanFilter from './UrbanFilter'
 import WaterFilter from './WaterFilter'
+import QuietFilter from './QuietFilter'
+import { Segments } from './controls'
+import { activePreset, presets, type PresetKey } from './presets'
+import {
+  densityAt,
+  quietDefaults,
+  quietMask,
+  townNear,
+  type QuietSettings,
+} from './towns'
 import {
   closestShore,
   waterDefaults,
@@ -61,6 +75,7 @@ function Detail({
   excludedUrban,
   airportRadius,
   water,
+  quiet,
   place,
   g,
   i,
@@ -72,6 +87,7 @@ function Detail({
   excludedUrban: boolean
   airportRadius: ReturnType<typeof airportDefaults>
   water: WaterSettings
+  quiet: QuietSettings
   place: number
   g: Grid
   i: number
@@ -85,17 +101,18 @@ function Detail({
     airportRadius.enabled && airportMiles > airportRadius.miles
   const shore = closestShore(g.water, water, i)
   const missesWater = water.enabled && shore.miles > water.miles
+  const town = townNear(g.smallTowns, i)
+  const missesTown =
+    prefs[livelyLayer].on && prefs[livelyLayer].required && !town
+  const density = densityAt(g.smallTowns, i)
+  const missesQuiet =
+    quiet.enabled && (density === undefined || density > quiet.people)
   const shared = place >= 0 && place !== g.city[i]
   const score = result.scores[i]
   const pts = contributions(g.values, i, prefs, result.total, score)
   const walk = prefs[walkabilityLayer]
   const k = i * layerCount + walkabilityLayer
-  const missesWalk = belowMinimum(
-    g.values[k],
-    g.raw[k],
-    walkabilityLayer,
-    walk,
-  )
+  const missesWalk = belowMinimum(g.values[k], g.raw[k], walkabilityLayer, walk)
   return (
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
@@ -162,6 +179,37 @@ function Detail({
         </div>
         <p>{shore.name}</p>
       </div>
+      <div
+        className={'walk-score proximity-detail' + (missesTown ? ' miss' : '')}
+      >
+        <div className="row">
+          <span>
+            <Store size={16} />
+            Lively small town
+          </span>
+          <strong>
+            {town ? `${town.miles.toFixed(1)} mi` : `None in ${townMiles} mi`}
+          </strong>
+        </div>
+        {town && (
+          <p>
+            {town.name}, with {town.venues} independent spots downtown
+          </p>
+        )}
+      </div>
+      <div
+        className={
+          'row walk-score proximity-detail' + (missesQuiet ? ' miss' : '')
+        }
+      >
+        <span>
+          <Trees size={16} />
+          People per square mile
+        </span>
+        <strong>
+          {density === undefined ? 'No data' : density.toLocaleString('en-US')}
+        </strong>
+      </div>
       {score < 0 && (
         <p className="excluded">
           {excludedState
@@ -173,11 +221,13 @@ function Detail({
                 ? `Outside your ${airportRadius.miles}-mile airport radius.`
                 : missesWater
                   ? `Outside your ${water.miles}-mile shoreline radius.`
-                  : !result.total
-                    ? 'All of your preferences are off.'
-                    : missesWalk
-                      ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                      : 'Missing something you marked Need.'}
+                  : missesQuiet
+                    ? `Over your limit of ${quiet.people.toLocaleString('en-US')} people per square mile.`
+                    : !result.total
+                      ? 'All of your preferences are off.'
+                      : missesWalk
+                        ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                        : 'Missing something you marked Need.'}
         </p>
       )}
       <div className="breakdown">
@@ -254,10 +304,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Every preference set to Want or Need counts equally toward the Gem
           score. Need also hides hexes that fall short. For walkability you
           choose the minimum, which starts at the EPA threshold of {epaMinimum}{' '}
-          out of 20 (about 50.1 out of 100). Value grocers
-          and Target must be within {needMiles[0]} miles, and Athletic clubs
-          within {needMiles[2]}. The others must rank at or above
-          the regional median. Off removes a preference from the score.
+          out of 20 (about 50.1 out of 100). Value grocers and Target must be
+          within {needMiles[0]} miles, and Athletic clubs within {needMiles[2]}.
+          Lively small town needs one within {townMiles} miles. The others must
+          rank at or above the regional median. Off removes a preference from
+          the score.
         </p>
         <h3>Where to look</h3>
         <p>
@@ -306,7 +357,22 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           include named and unnamed inland lakes regardless of ownership. Water
           levels can change. A nearby shoreline may be private or inaccessible.
         </p>
-        <h3>Seven layers, one score</h3>
+        <h3>Small towns and quiet surroundings</h3>
+        <p>
+          A lively small town has at least five independent cafés, bookstores,
+          galleries, theaters, music shops, markets, makers and similar spots
+          within half a mile, and no more than 100,000 people within seven
+          miles. Its strength ranks those spots relative to nearby population,
+          then fades to zero {townMiles} miles away. Details name the town that
+          gives a hex its best score, which may not be the nearest. Mapping is
+          uneven, so some lively towns are missing.
+        </p>
+        <p>
+          Quiet surroundings limits residents per square mile, averaged from the
+          Census block groups overlapping each hex. The counts come from the
+          EPA’s 2021 data and predate recent growth.
+        </p>
+        <h3>Eight layers, one score</h3>
         <p>
           Value grocers measures miles to the nearest Trader Joe’s, ALDI or
           Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
@@ -334,9 +400,9 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         <h3>Coverage and sources</h3>
         <p>
           A layer scores zero when no store or club is within 100 miles, no
-          matching amenities are nearby, or terrain or walkability data is
-          missing. Directory coverage varies. A zero count means no matching
-          location in the data.
+          matching amenities or lively small town are nearby, or terrain or
+          walkability data is missing. Directory coverage varies. A zero count
+          means no matching location in the data.
         </p>
         <p>
           H3 resolution {g.res} ·{' '}
@@ -413,6 +479,7 @@ function App({ g }: { g: Grid }) {
   const [urban, setUrban] = useState(urbanDefaults)
   const [airportRadius, setAirportRadius] = useState(airportDefaults)
   const [water, setWater] = useState(waterDefaults)
+  const [quiet, setQuiet] = useState(quietDefaults)
   const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
@@ -425,9 +492,13 @@ function App({ g }: { g: Grid }) {
     () => airportMask(g.airportTenths, airportRadius, mask),
     [g, airportRadius, mask],
   )
-  const filtered = useMemo(
+  const waterFlags = useMemo(
     () => waterMask(g.water, water, airportFlags),
     [g, water, airportFlags],
+  )
+  const filtered = useMemo(
+    () => quietMask(g.smallTowns.density, quiet, waterFlags),
+    [g, quiet, waterFlags],
   )
   const result = useMemo(
     () => calculate(g.raw, g.values, prefs, filtered),
@@ -439,6 +510,18 @@ function App({ g }: { g: Grid }) {
     setUrban(urbanDefaults())
     setAirportRadius(airportDefaults())
     setWater(waterDefaults())
+    setQuiet(quietDefaults())
+  }
+  const preset = activePreset({ prefs, airport: airportRadius, quiet })
+  function applyPreset(key: PresetKey) {
+    performance.mark('filter-input')
+    const next = presets.find((p) => p.key === key)!.settings()
+    // Keep the walkability minimum for the next time it is a Need.
+    setPrefs((prev) =>
+      next.prefs.map((p, j) => ({ ...p, walkMinimum: prev[j].walkMinimum })),
+    )
+    setAirportRadius(next.airport)
+    setQuiet(next.quiet)
   }
   function change(j: number, values: Partial<Preference>) {
     performance.mark('filter-input')
@@ -512,6 +595,17 @@ function App({ g }: { g: Grid }) {
               Reset
             </button>
           </div>
+          <div className="presets">
+            <Segments
+              label="Start from a preset"
+              options={presets.map((p) => [p.key, p.title] as const)}
+              value={preset?.key}
+              change={applyPreset}
+            />
+            <p>
+              {preset?.note ?? 'Your own mix. Pick a preset to start over.'}
+            </p>
+          </div>
           <p className="section-note">
             Wants raise a place’s score. Needs also hide places that fall short.
           </p>
@@ -540,6 +634,7 @@ function App({ g }: { g: Grid }) {
           <UrbanFilter g={g} settings={urban} update={setUrban} />
           <AirportFilter radius={airportRadius} update={setAirportRadius} />
           <WaterFilter settings={water} update={setWater} />
+          <QuietFilter quiet={quiet} update={setQuiet} />
         </div>
         <div {...panelProps('top')}>
           <div className="section-title row">
@@ -607,6 +702,7 @@ function App({ g }: { g: Grid }) {
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
             airportRadius={airportRadius}
             water={water}
+            quiet={quiet}
             place={place}
             g={g}
             i={selected}
@@ -628,14 +724,16 @@ function App({ g }: { g: Grid }) {
                     ? 'Try a larger shoreline radius or pick more kinds of water.'
                     : airportRadius.enabled
                       ? 'Try increasing the airport radius or relaxing other filters.'
-                      : excluded.size
-                        ? 'Try including more states or relaxing other filters.'
-                        : mask
-                          ? 'Try avoiding fewer cities or relaxing other filters.'
-                          : prefs[walkabilityLayer].on &&
-                              prefs[walkabilityLayer].required
-                            ? 'Try lowering the walkability minimum.'
-                            : 'Try changing a Need to a Want.'
+                      : quiet.enabled
+                        ? 'Try allowing more people per square mile.'
+                        : excluded.size
+                          ? 'Try including more states or relaxing other filters.'
+                          : mask
+                            ? 'Try avoiding fewer cities or relaxing other filters.'
+                            : prefs[walkabilityLayer].on &&
+                                prefs[walkabilityLayer].required
+                              ? 'Try lowering the walkability minimum.'
+                              : 'Try changing a Need to a Want.'
                 : 'Set at least one preference to Want or Need.'}
             </span>
             <button className="link" onClick={reset}>

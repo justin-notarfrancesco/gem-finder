@@ -7,7 +7,8 @@
     "libraries",
     "coffee",
     "terrain",
-    "walkability"
+    "walkability",
+    "livelyTown"
   ],
   "walkability": {
     "source": "EPA National Walkability Index 2021",
@@ -52,7 +53,8 @@
     0,
     0,
     0,
-    463
+    463,
+    0
   ],
   "zeroCounts": [
     517421,
@@ -107,6 +109,13 @@
       4.167,
       5.333,
       18.481
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      96.548
     ]
   ],
   "directoryCheck": {

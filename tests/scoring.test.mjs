@@ -4,6 +4,14 @@ import {
   waterMask,
   closestShore,
 } from '../src/water.ts'
+import {
+  decodeTowns,
+  densityAt,
+  quietDefaults,
+  quietMask,
+  townNear,
+} from '../src/towns.ts'
+import { activePreset, presets } from '../src/presets.ts'
 import { urbanDefaults, exclusions } from '../src/urban.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +26,8 @@ import {
   defaults,
   contributions,
   layerCount,
+  livelyLayer,
+  townMiles,
   displayOrder,
   distanceLayers,
   names,
@@ -88,8 +98,8 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
 })
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(
-    ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5],
-    ...[1, 1, 1, 0.49, 1, 1, 1],
+    ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0],
+    ...[1, 1, 1, 0.49, 1, 1, 1, 1],
   )
   const p = defaults()
   assert.equal(calculate(sample, sample, p).scores[0], 50)
@@ -212,8 +222,13 @@ test('full-grid scoring and ranking under 500 ms', () => {
 test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   const p = defaults()
   const j = walkabilityLayer
-  assert.equal(layerCount, 7)
-  assert.ok(p.every((pref) => pref.on && pref.weight === 3 && !pref.required))
+  assert.equal(layerCount, 8)
+  assert.ok(
+    p.every(
+      (pref, k) =>
+        pref.on === (k !== livelyLayer) && pref.weight === 3 && !pref.required,
+    ),
+  )
   assert.equal(rawText(-1, j), 'No data')
   assert.equal(rawText(12.25, j), '12.25/20')
   assert.equal(rawText(10.509, j), '<10.51/20')
@@ -721,4 +736,106 @@ test('the panel lists every layer exactly once', () => {
     [...displayOrder].sort((a, b) => a - b),
     names.map((_, j) => j),
   )
+})
+
+const townBytes = gunzipSync(data('small-towns.bin'))
+const smallTowns = decodeTowns(
+  townBytes.buffer.slice(
+    townBytes.byteOffset,
+    townBytes.byteOffset + townBytes.byteLength,
+  ),
+  JSON.parse(data('small-towns.json')),
+  n,
+)
+const preset = (key) => presets.find((p) => p.key === key).settings()
+const run = ({ prefs, airport, quiet }) =>
+  calculate(
+    raw,
+    values,
+    prefs,
+    quietMask(smallTowns.density, quiet, airportMask(tenths, airport)),
+  )
+test('the small town score names a town in reach and is zero everywhere else', () => {
+  for (let i = 0; i < n; i++) {
+    const k = i * layerCount + livelyLayer
+    const town = townNear(smallTowns, i)
+    if (town ? !(raw[k] > 0 && town.miles <= townMiles) : raw[k] !== 0)
+      assert.fail(`hex ${i}`)
+    if (Math.abs(values[k] - raw[k] / 100) > 1e-6) assert.fail(`score ${i}`)
+  }
+  for (const [city, state] of [
+    ['Woodstock', 'NY'],
+    ['Black Mountain', 'NC'],
+    ['Brattleboro', 'VT'],
+  ]) {
+    const town = townNear(smallTowns, lookup(city, state))
+    assert.equal(town.name, `${city}, ${state}`)
+    assert.ok(town.miles < 3 && town.venues >= 5)
+  }
+  // Big cities have plenty of venues but are not small towns.
+  assert.equal(townNear(smallTowns, lookup('Hoboken', 'NJ')), undefined)
+  assert.equal(rawText(0, livelyLayer), 'None')
+  const p = defaults()
+  Object.assign(p[livelyLayer], { on: true, required: true })
+  const { scores } = calculate(raw, values, p)
+  assert.ok(
+    scores.every(
+      (score, i) => score >= 0 === raw[i * layerCount + livelyLayer] > 0,
+    ),
+  )
+})
+test('quiet surroundings is optional, inclusive and keeps other exclusions', () => {
+  const quiet = { enabled: true, people: 250 }
+  const sample = Uint16Array.of(249, 250, 251, 65535)
+  assert.equal(quietMask(sample, quietDefaults()), undefined)
+  assert.deepEqual([...quietMask(sample, quiet)], [0, 0, 1, 1])
+  const before = Uint8Array.of(2, 0, 2, 0)
+  assert.deepEqual([...quietMask(sample, quiet, before)], [2, 0, 1, 1])
+  assert.deepEqual([...before], [2, 0, 2, 0])
+  assert.equal(quietMask(sample, quietDefaults(), before), before)
+  assert.ok(densityAt(smallTowns, lookup('Hoboken', 'NJ')) > 10000)
+  assert.ok(densityAt(smallTowns, lookup('Woodstock', 'NY')) <= 250)
+})
+test('Metroburb is the starting point and Small-town gem surfaces small towns', () => {
+  const start = {
+    prefs: defaults(),
+    airport: airportDefaults(),
+    quiet: quietDefaults(),
+  }
+  assert.equal(activePreset(start).key, 'metroburb')
+  assert.equal(activePreset(preset('town')).key, 'town')
+  start.prefs[0].required = true
+  assert.equal(activePreset(start), undefined)
+  const custom = preset('town')
+  custom.quiet.people = 300
+  assert.equal(activePreset(custom), undefined)
+
+  const metro = run(preset('metroburb'))
+  const town = run(preset('town'))
+  assert.equal(metro.count, n)
+  assert.ok(town.count > 0 && town.count < n / 4)
+  assert.ok(
+    town.top.every((i) => smallTowns.density[i] <= 250 && tenths[i] <= 750),
+  )
+  const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
+  // The best hex within about five miles, since a home base can sit outside town.
+  const best = ({ scores }, city, state) => {
+    const c = lookup(city, state)
+    let top = -1
+    for (let i = 0; i < n; i++) {
+      const y = (xy[2 * i + 1] - xy[2 * c + 1]) * 69
+      const x =
+        (xy[2 * i] - xy[2 * c]) * 69 * Math.cos((xy[2 * c + 1] * Math.PI) / 180)
+      if (x * x + y * y <= 25 && scores[i] > top) top = scores[i]
+    }
+    return scores.filter((s) => s > top).length + 1
+  }
+  for (const [city, state] of [
+    ['Woodstock', 'NY'],
+    ['Black Mountain', 'NC'],
+    ['Brattleboro', 'VT'],
+  ]) {
+    assert.ok(best(town, city, state) <= 100, city)
+    assert.ok(best(metro, city, state) > 1000, city)
+  }
 })

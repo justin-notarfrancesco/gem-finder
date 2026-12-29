@@ -11,7 +11,8 @@ export function Segments<T extends string | number>({
 }: {
   label: string
   options: readonly (readonly [T, string])[]
-  value: T
+  // Undefined leaves every option unpressed.
+  value: T | undefined
   change: (next: T) => void
 }) {
   return (
