@@ -89,16 +89,16 @@ def test():
     for name, values, mask, limit, high in [
         ("Rural North Dakota", overlap, area("ND", ND), 0.25, False),
         ("Mississippi Delta", overlap, area("MS", DELTA), 0.25, False),
-        ("Asheville", vals[:, 4], within(-82.5515, 35.5951, 15), 0.8, True),
+        ("Asheville", vals[:, 5], within(-82.5515, 35.5951, 15), 0.8, True),
         (
             "Ozarks",
-            vals[:, 4],
+            vals[:, 5],
             within(-93.19, 36.01, 45) | within(-91.36, 37.15, 45),
             0.8,
             True,
         ),
-        ("Houston", vals[:, 4], within(-95.3698, 29.7604, 30), 0.2, False),
-        ("Florida", vals[:, 4], area("FL"), 0.2, False),
+        ("Houston", vals[:, 5], within(-95.3698, 29.7604, 30), 0.2, False),
+        ("Florida", vals[:, 5], area("FL"), 0.2, False),
     ]:
         v = values[mask]
         med = float(np.median(v))
@@ -108,12 +108,12 @@ def test():
             "pass": bool(med >= limit if high else med <= limit),
         }
     # Check each metro core against the EPA cutoff and the fixed-scale conversion.
-    rural = area("ND", ND) & (raw[:, 5] >= 1)
-    rural_index = float(np.median(raw[rural, 5]))
+    rural = area("ND", ND) & (raw[:, 6] >= 1)
+    rural_index = float(np.median(raw[rural, 6]))
     for city, point in METROS.items():
-        core = within(*point, 5) & (raw[:, 5] >= 1)
-        index = float(np.median(raw[core, 5]))
-        score = float(np.median(vals[core, 5]))
+        core = within(*point, 5) & (raw[:, 6] >= 1)
+        index = float(np.median(raw[core, 6]))
+        score = float(np.median(vals[core, 6]))
         results[city + " walkability"] = {
             "hexes": int(core.sum()),
             "medianEpaIndex": round(index, 2),

@@ -2,17 +2,34 @@ import {
   Apple,
   BookOpen,
   Coffee,
+  Dumbbell,
   Footprints,
   Mountain,
   Target as Bullseye,
 } from 'lucide-react'
 import { Segments, Slider } from './controls'
-import { names, walkabilityLayer, walkCutoff, type Preference } from './score'
+import {
+  distanceLayers,
+  names,
+  terrainLayer,
+  walkabilityLayer,
+  walkCutoff,
+  type Preference,
+} from './score'
 
-const icons = [Apple, Bullseye, BookOpen, Coffee, Mountain, Footprints]
+const icons = [
+  Apple,
+  Bullseye,
+  Dumbbell,
+  BookOpen,
+  Coffee,
+  Mountain,
+  Footprints,
+]
 export const descriptions = [
-  'Miles to the nearest Trader Joe’s',
+  'Miles to the nearest Trader Joe’s, ALDI or Lidl',
   'Miles to the nearest Target',
+  'Miles to the nearest Life Time, Equinox or similar full-service club',
   'Libraries within 5 miles',
   'Coffee shops within 5 miles',
   'Elevation standard deviation in meters',
@@ -24,11 +41,14 @@ const levels = [
   ['need', 'Need'],
 ] as const
 
+const places = ['a Trader Joe’s, ALDI or Lidl', 'a Target', 'a club']
+
 function needText(j: number, cutoff: number) {
-  if (j < 2) return `Only within ${cutoff.toFixed(1)} mi of a store`
-  if (j === 4) return 'Only the hillier half of the region'
+  if (j < distanceLayers)
+    return `Only within ${cutoff.toFixed(1)} mi of ${places[j]}`
+  if (j === terrainLayer) return 'Only the hillier half of the region'
   const [one, many] =
-    j === 2 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']
+    j === 3 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']
   return `Only places with ${cutoff > 1 ? `${cutoff}+ ${many}` : `a ${one}`} within 5 mi`
 }
 

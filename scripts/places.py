@@ -10,7 +10,22 @@ RELEASE = "2026-11-18.0"
 BUCKET = "overturemaps-us-west-2"
 
 
-def extract():
+COLUMNS = [
+    "bbox.xmin",
+    "bbox.ymin",
+    "confidence",
+    "names.primary",
+    "brand.names.primary",
+    "operating_status",
+    "taxonomy.primary",
+    "basic_category",
+    "addresses.list.element.country",
+]
+ITEMS = """with items as (select bbox.xmin lon,bbox.ymin lat,names."primary" as title,brand.names."primary" as brand_name, taxonomy."primary" as category,basic_category, confidence,operating_status,addresses[1].country as country from places)
+              select * from items where lon between -107 and -65 and lat between 23 and 51"""
+
+
+def snapshot():
     listing = download(
         f"https://{BUCKET}.s3.us-west-2.amazonaws.com/?list-type=2&prefix=release/{RELEASE}/theme=places/type=place/",
         CACHE / "places.xml",
@@ -20,19 +35,27 @@ def extract():
     files = [i.text for i in xml.findall(".//{*}Key")]
     store = fs.S3FileSystem(anonymous=True, region="us-west-2", request_timeout=120)
     pa.set_io_thread_count(16)
+    return files, store
+
+
+def regional_groups(m):
+    keys = {m.schema.column(i).path: i for i in range(m.num_columns)}
+    groups = []
+    for i in range(m.num_row_groups):
+        row = m.row_group(i)
+        x, y = [row.column(keys["bbox." + axis + "min"]).statistics for axis in "xy"]
+        if x.max >= -107 and x.min <= -65 and y.max >= 23 and y.min <= 51:
+            groups.append(i)
+    return groups
+
+
+def extract():
+    files, store = snapshot()
 
     def process(k):
         f = pq.ParquetFile(BUCKET + "/" + k, filesystem=store, pre_buffer=True)
         m = f.metadata
-        keys = {m.schema.column(i).path: i for i in range(m.num_columns)}
-        groups = []
-        for i in range(m.num_row_groups):
-            row = m.row_group(i)
-            x, y = [
-                row.column(keys["bbox." + axis + "min"]).statistics for axis in "xy"
-            ]
-            if x.max >= -107 and x.min <= -65 and y.max >= 23 and y.min <= 51:
-                groups.append(i)
+        groups = regional_groups(m)
         print(k.split("/")[-1][:10], len(groups), "groups", flush=True)
         db = duckdb.connect(config={"threads": 2})
         for j in range(0, len(groups), 24):
@@ -69,22 +92,11 @@ def extract():
                 local = pq.ParquetFile(tmp)
                 data = local.read_row_groups(
                     groups[j : j + 24],
-                    columns=[
-                        "bbox.xmin",
-                        "bbox.ymin",
-                        "confidence",
-                        "names.primary",
-                        "brand.names.primary",
-                        "operating_status",
-                        "taxonomy.primary",
-                        "basic_category",
-                        "addresses.list.element.country",
-                    ],
+                    columns=COLUMNS,
                 )
             db.register("places", data)
             db.execute(
-                f"""copy (with items as (select bbox.xmin lon,bbox.ymin lat,names."primary" as title,brand.names."primary" as brand_name, taxonomy."primary" as category,basic_category, confidence,operating_status,addresses[1].country as country from places)
-              select * from items where lon between -107 and -65 and lat between 23 and 51
+                f"""copy ({ITEMS}
               and (regexp_matches(lower(title),'^(super ?target|target|trader joe|starbucks|dunkin)') or lower(brand_name) in ('target','trader joe''s','starbucks','dunkin''') or regexp_matches(category||' '||coalesce(basic_category,''),'cafe|coffee|library')) ) to '{path}.part' (format parquet)"""
             )
             path.with_suffix(".parquet.part").replace(path)
@@ -93,5 +105,42 @@ def extract():
     list(ThreadPoolExecutor(4).map(process, files))
 
 
+def extract_chains():
+    """Stream grocery and fitness records, reading only the needed columns."""
+    files, store = snapshot()
+
+    def open_file(k):
+        return pq.ParquetFile(BUCKET + "/" + k, filesystem=store, pre_buffer=True)
+
+    def plan(k):
+        groups = regional_groups(open_file(k).metadata)
+        return [(k, j, groups[j : j + 24]) for j in range(0, len(groups), 24)]
+
+    def process(job):
+        k, j, groups = job
+        path = CACHE / f"chains-{files.index(k)}-{j}.parquet"
+        if path.exists() and path.stat().st_size:
+            return
+        db = duckdb.connect(config={"threads": 1})
+        db.register("places", open_file(k).read_row_groups(groups, columns=COLUMNS))
+        db.execute(
+            f"""copy ({ITEMS}
+              and (regexp_matches(lower(title),'^(aldi|lidl)\\b')
+                or lower(brand_name) in ('aldi','lidl')
+                or regexp_matches(lower(title),'life ?time|equinox')
+                or regexp_matches(category||' '||coalesce(basic_category,''),'gym|fitness|health_club|sports_club|athletic')) ) to '{path}.part' (format parquet)"""
+        )
+        path.with_suffix(".parquet.part").replace(path)
+        print(path, flush=True)
+
+    # Network latency dominates these small reads, so overlap independent batches.
+    # DuckDB scans share Arrow's IO pool, which needs room beyond the S3 reads.
+    pa.set_io_thread_count(64)
+    with ThreadPoolExecutor(12) as pool:
+        jobs = [job for jobs in pool.map(plan, files) for job in jobs]
+        list(pool.map(process, jobs))
+
+
 if __name__ == "__main__":
     extract()
+    extract_chains()

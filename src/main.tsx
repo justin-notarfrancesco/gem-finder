@@ -289,13 +289,16 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           include named and unnamed inland lakes regardless of ownership. Water
           levels can change. A nearby shoreline may be private or inaccessible.
         </p>
-        <h3>Six layers, one score</h3>
+        <h3>Seven layers, one score</h3>
         <p>
-          Store distances are straight-line miles from the hex center. Libraries
-          and coffee shops are counts within five miles. Terrain measures the
-          standard deviation of elevation in meters inside the hex. These five
-          layers use regional percentiles. Closer stores, more amenities and
-          hillier terrain score higher. Ties share their average rank.
+          Value grocers measures miles to the nearest Trader Joe’s, ALDI or
+          Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
+          or similar full-service club. These and Target are straight-line
+          distances from the hex center. Libraries and coffee shops are counts
+          within five miles. Terrain measures the standard deviation of
+          elevation in meters inside the hex. These six layers use regional
+          percentiles. Closer stores and clubs, more amenities and hillier
+          terrain score higher. Ties share their average rank.
         </p>
         <p>
           The{' '}
@@ -313,10 +316,10 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         </p>
         <h3>Coverage and sources</h3>
         <p>
-          A layer scores zero when no store is within 100 miles, no matching
-          amenities are nearby, or terrain or walkability data is missing.
-          Directory coverage varies. A zero count means no matching location in
-          the data.
+          A layer scores zero when no store or club is within 100 miles, no
+          matching amenities are nearby, or terrain or walkability data is
+          missing. Directory coverage varies. A zero count means no matching
+          location in the data.
         </p>
         <p>
           H3 resolution {g.res} ·{' '}
@@ -493,8 +496,7 @@ function App({ g }: { g: Grid }) {
             </button>
           </div>
           <p className="section-note">
-            Wants raise a place’s score. Needs also hide places that fall
-            short.
+            Wants raise a place’s score. Needs also hide places that fall short.
           </p>
           {prefs.map((p, j) => (
             <PreferenceRow

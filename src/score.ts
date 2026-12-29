@@ -5,15 +5,19 @@ export type Preference = {
   walkMinimum?: number
 }
 export const names = [
-  'Trader Joe’s',
+  'Value grocers',
   'Target',
+  'Athletic clubs',
   'Libraries',
   'Coffee shops',
   'Hilly terrain',
   'Walkability',
 ]
 export const layerCount = names.length
-export const walkabilityLayer = 5
+// The first layers measure distance to the nearest location, so lower is better.
+export const distanceLayers = 3
+export const terrainLayer = 5
+export const walkabilityLayer = 6
 export const epaMinimum = 10.51
 const defaultWalkThreshold = Math.fround((epaMinimum - 1) / 19)
 // Match the one-decimal score shown when walkability is the only weighted layer.
@@ -31,11 +35,11 @@ export function belowMinimum(value: number, j: number, p: Preference) {
     ? value < defaultWalkThreshold
     : walkPoints(value) < p.walkMinimum
 }
-// The raw value where each Need cutoff falls: the farthest qualifying store
+// The raw value where each Need cutoff falls: the farthest qualifying
 // distance, or the smallest qualifying count or measurement.
 export function needCutoffs(raw: Float32Array, values: Float32Array) {
   return names.map((_, j) => {
-    const farthest = j < 2
+    const farthest = j < distanceLayers
     let cutoff = farthest ? -Infinity : Infinity
     for (let k = j; k < raw.length; k += layerCount) {
       if (values[k] < 0.5) continue
@@ -137,9 +141,9 @@ export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
   ] as RGBA
 })
 export function rawText(value: number, j: number) {
-  if (value < 0) return j < 2 ? '>100 mi' : 'No data'
-  if (j < 2) return value.toFixed(1) + ' mi'
-  if (j === 4) return value.toFixed(1) + ' m'
+  if (value < 0) return j < distanceLayers ? '>100 mi' : 'No data'
+  if (j < distanceLayers) return value.toFixed(1) + ' mi'
+  if (j === terrainLayer) return value.toFixed(1) + ' m'
   if (j === walkabilityLayer) {
     if (value < epaMinimum && Number(value.toFixed(2)) >= epaMinimum)
       return '<' + epaMinimum + '/20'

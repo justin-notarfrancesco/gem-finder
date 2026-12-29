@@ -18,8 +18,11 @@ import {
   defaults,
   contributions,
   layerCount,
+  distanceLayers,
+  names,
   needCutoffs,
   rawText,
+  terrainLayer,
   walkCutoff,
   walkabilityLayer,
 } from '../src/score.ts'
@@ -77,10 +80,16 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
   assert.deepEqual(labels.cities[city[downtown]], ['Cincinnati', 'OH'])
   assert.deepEqual(labels.counties[county[downtown]], ['Hamilton County', 'OH'])
   assert.notEqual(ludlow, downtown)
-  assert.ok(values[ludlow * layerCount + 5] < values[downtown * layerCount + 5])
+  assert.ok(
+    values[ludlow * layerCount + walkabilityLayer] <
+      values[downtown * layerCount + walkabilityLayer],
+  )
 })
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
-  const sample = Float32Array.of(0, 0.5, 1, 0.5, 0.5, 0.5, 1, 0.49, 1, 1, 1, 1)
+  const sample = Float32Array.of(
+    ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5],
+    ...[1, 0.49, 1, 1, 1, 1, 1],
+  )
   const p = defaults()
   assert.equal(calculate(sample, p).scores[0], 50)
   p[1].required = true
@@ -147,8 +156,12 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
         prev = ordered[i - 1]
       assert.ok(values[k] >= 0 && values[k] <= 1)
       if (i && raw[prev] !== raw[k])
-        assert.ok(j < 2 ? values[prev] >= values[k] : values[prev] <= values[k])
-      if ((j === 2 || j === 3) && raw[k] === 0) assert.equal(values[k], 0)
+        assert.ok(
+          j < distanceLayers
+            ? values[prev] >= values[k]
+            : values[prev] <= values[k],
+        )
+      if ((j === 3 || j === 4) && raw[k] === 0) assert.equal(values[k], 0)
     }
     for (let k = j; k < raw.length; k += layerCount) {
       assert.ok(Number.isFinite(raw[k]))
@@ -159,10 +172,10 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
 test('Top 25 and rounded points agree with independent totals on real data', () => {
   const p = defaults()
   p[2].weight = 5
-  p[4].required = true
+  p[terrainLayer].required = true
   const r = calculate(values, p)
   const all = Array.from({ length: n }, (_, i) => i).filter(
-    (i) => values[layerCount * i + 4] >= 0.5,
+    (i) => values[layerCount * i + terrainLayer] >= 0.5,
   )
   assert.equal(r.count, all.length)
   all.sort((a, b) => r.scores[b] - r.scores[a])
@@ -197,8 +210,8 @@ test('full-grid scoring and ranking under 500 ms', () => {
 
 test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   const p = defaults()
-  const j = 5
-  assert.equal(layerCount, 6)
+  const j = walkabilityLayer
+  assert.equal(layerCount, 7)
   assert.ok(p.every((pref) => pref.on && pref.weight === 3 && !pref.required))
   assert.equal(rawText(-1, j), 'No data')
   assert.equal(rawText(12.25, j), '12.25/20')
@@ -243,9 +256,9 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
 
 test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
   const p = defaults()
-  p.forEach((pref, j) => (pref.on = j === 5))
+  p.forEach((pref, j) => (pref.on = j === walkabilityLayer))
   const only = calculate(values, p)
-  p[5].required = true
+  p[walkabilityLayer].required = true
   const filtered = calculate(values, p)
   for (const [lat, lon, expected, passes] of [
     [40.034718, -83.15779, '53.4', true],
@@ -663,8 +676,39 @@ test('Need cutoffs shown in the panel match the places each Need keeps', () => {
     for (let i = 0; i < n; i++) {
       const value = raw[i * layerCount + j]
       const near =
-        j < 2 ? value >= 0 && value <= cutoffs[j] : value >= cutoffs[j]
+        j < distanceLayers
+          ? value >= 0 && value <= cutoffs[j]
+          : value >= cutoffs[j]
       if (near !== scores[i] >= 0) assert.fail(`layer ${j}, hex ${i}`)
     }
   }
+})
+
+test('grocer and club distances cover every listed chain and score closer places higher', () => {
+  assert.equal(names[0], 'Value grocers')
+  assert.equal(names[2], 'Athletic clubs')
+  const { chains, layers, venues } = JSON.parse(data('quality.json'))
+  assert.equal(layers.length, layerCount)
+  assert.deepEqual(Object.keys(chains.valueGrocers).sort(), [
+    'ALDI',
+    'Lidl',
+    "Trader Joe's",
+  ])
+  for (const chain of ['Life Time', 'Equinox'])
+    assert.ok(chains.athleticClubs[chain] > 0, chain)
+  Object.values(chains).forEach((counts, j) =>
+    assert.equal(
+      Object.values(counts).reduce((a, b) => a + b, 0),
+      venues[j],
+    ),
+  )
+  const at = (city, state, j) => lookup(city, state) * layerCount + j
+  // Batavia, IL is ALDI's US home and Chanhassen, MN is Life Time's.
+  assert.ok(raw[at('Batavia', 'IL', 0)] < 5)
+  assert.ok(raw[at('Chanhassen', 'MN', 2)] < 5)
+  assert.ok(raw[at('New York', 'NY', 2)] < 5)
+  assert.equal(rawText(raw[at('Bismarck', 'ND', 2)], 2), '>100 mi')
+  assert.ok(
+    values[at('Chanhassen', 'MN', 2)] > values[at('St. Cloud', 'MN', 2)],
+  )
 })

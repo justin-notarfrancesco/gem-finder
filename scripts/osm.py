@@ -3,23 +3,35 @@
 from grid import CACHE
 import requests, json
 
-query = """[out:json][timeout:150];
-(
-nwr["brand"="Trader Joe's"](23,-107,51,-65);
-nwr["brand"="Target"]["shop"](23,-107,51,-65);
-nwr["shop"~"^(department_store|supermarket|general|variety_store)$"]["name"~"^(Super ?Target|Target|Trader Joe.s)$",i](23,-107,51,-65);
-);out center;"""
+BBOX = "(23,-107,51,-65)"
+# Each file is cached on its own, so adding a query leaves earlier snapshots alone.
+QUERIES = {
+    "stores-osm.json": f"""
+nwr["brand"="Trader Joe's"]{BBOX};
+nwr["brand"="Target"]["shop"]{BBOX};
+nwr["shop"~"^(department_store|supermarket|general|variety_store)$"]["name"~"^(Super ?Target|Target|Trader Joe.s)$",i]{BBOX};
+""",
+    "chains-osm.json": f"""
+nwr["shop"]["brand"~"^(aldi|lidl)$",i]{BBOX};
+nwr["shop"="supermarket"]["name"~"^(aldi|lidl)$",i]{BBOX};
+nwr["leisure"~"^(fitness_centre|sports_centre)$"]["name"~"life ?time|equinox|midtown athletic|villa ?sport|chelsea piers|vida fitness|st\\\\. james|east bank club|houstonian|lakeshore sport",i]{BBOX};
+""",
+}
 
 
 def fetch():
-    path = CACHE / "stores-osm.json"
+    for name, query in QUERIES.items():
+        fetch_query(CACHE / name, query)
+
+
+def fetch_query(path, query):
     if path.exists():
         return
     for host in ("overpass-api.de", "overpass.kumi.systems", "overpass.private.coffee"):
         try:
             r = requests.post(
                 "https://" + host + "/api/interpreter",
-                data={"data": query},
+                data={"data": f"[out:json][timeout:150];({query});out center;"},
                 headers={
                     "User-Agent": "GemFinder/1.0 (one-time personal regional store data check)"
                 },
@@ -29,7 +41,7 @@ def fetch():
             data = r.json()
             if data.get("remark") or not data["elements"]:
                 continue
-            print(len(data["elements"]), "store features")
+            print(len(data["elements"]), "features for", path.name)
             path.write_text(json.dumps(data))
             return
         except Exception as e:

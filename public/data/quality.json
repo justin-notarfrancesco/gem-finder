@@ -1,8 +1,9 @@
 {
   "cells": 855826,
   "layers": [
-    "traderJoes",
+    "valueGrocers",
     "target",
+    "athleticClubs",
     "libraries",
     "coffee",
     "terrain",
@@ -14,16 +15,40 @@
     "missingHexes": 463
   },
   "venues": [
-    381,
+    3726,
     1605,
+    311,
     23885,
     58612
   ],
+  "chains": {
+    "valueGrocers": {
+      "ALDI": 3089,
+      "Trader Joe's": 381,
+      "Lidl": 256
+    },
+    "target": {
+      "Target": 1605
+    },
+    "athleticClubs": {
+      "Life Time": 210,
+      "Equinox": 74,
+      "Midtown Athletic Club": 7,
+      "Chelsea Piers": 5,
+      "VIDA Fitness": 5,
+      "VillaSport": 4,
+      "The St. James": 3,
+      "East Bank Club": 1,
+      "The Houstonian": 1,
+      "Lakeshore Sport & Fitness": 1
+    }
+  },
   "elevationSamples": 6062533441,
   "sourceTilesUnavailable": [],
   "over100miOrMissing": [
-    291935,
+    115542,
     33085,
+    462949,
     0,
     0,
     0,
@@ -35,17 +60,24 @@
   ],
   "rawQuartiles": [
     [
-      0.01,
-      29.609,
-      48.812,
-      70.2,
-      100.0
+      0.007,
+      10.251,
+      18.948,
+      32.72,
+      99.998
     ],
     [
       0.033,
       17.169,
       30.344,
       47.119,
+      100.0
+    ],
+    [
+      0.032,
+      40.033,
+      62.022,
+      81.385,
       100.0
     ],
     [
