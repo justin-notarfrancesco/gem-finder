@@ -6,7 +6,7 @@ from urban import urban
 from water import water
 from basemap import generate
 from geometry import geometry
-from places import extract, extract_chains
+from places import extract, extract_chains, extract_venues
 from directories import inventory
 from osm import fetch
 from metrics import amenities, export
@@ -25,6 +25,7 @@ if __name__ == "__main__":
     geometry()
     extract()
     extract_chains()
+    extract_venues()
     inventory()
     fetch()
     amenities()

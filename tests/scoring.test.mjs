@@ -666,6 +666,23 @@ test('shoreline radius includes its boundary, matches any selected type and resp
   assert.equal(waterMask(water, { ...inland, miles: 9 })[ohio], 1)
   assert.equal(waterMask(water, inland)[lookup('Chicago', 'IL')], 1)
 })
+test('bays, sounds and wide rivers put waterfront towns near water', () => {
+  const settings = { ...nearWater, types: ['sound'], miles: 3 }
+  const mask = waterMask(water, settings)
+  for (const [city, state, name] of [
+    ['Edenton', 'NC', 'Edenton Bay'],
+    ['Washington', 'NC', 'Pamlico River'],
+    ['New Bern', 'NC', 'Trent River'],
+    ['Hudson', 'NY', 'Hudson River'],
+    ['Marietta', 'OH', 'Ohio River'],
+  ]) {
+    const i = lookup(city, state)
+    assert.equal(closestShore(water, settings, i).name, name, city)
+    assert.equal(mask[i], 0, city)
+  }
+  // The French Broad is too narrow at Asheville.
+  assert.equal(mask[lookup('Asheville', 'NC')], 1)
+})
 test('shorelines combine with airport exclusions and preserve rankings by original score', () => {
   const airport = airportMask(tenths, { enabled: true, miles: 50 })
   const original = airport.slice()
@@ -775,6 +792,9 @@ test('the small town score names a town in reach and is zero everywhere else', (
     ['Woodstock', 'NY'],
     ['Black Mountain', 'NC'],
     ['Brattleboro', 'VT'],
+    ['Edenton', 'NC'],
+    ['Washington', 'NC'],
+    ['Beaufort', 'NC'],
   ]) {
     const town = townNear(smallTowns, lookup(city, state))
     assert.equal(town.name, `${city}, ${state}`)

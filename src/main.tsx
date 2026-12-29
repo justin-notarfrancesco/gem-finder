@@ -392,11 +392,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         </p>
         <h3>Near water</h3>
         <p>
-          Pick any mix of the Atlantic and Gulf coasts, the Great Lakes, and
-          inland lakes and reservoirs. A hex qualifies when its center is within
+          Pick any mix of the Atlantic and Gulf coasts, the Great Lakes, bays,
+          sounds and wide rivers, and inland lakes and reservoirs. A hex qualifies when its center is within
           your radius of at least one selected shoreline. The minimum size
           applies only to inland water. When the filter is off, details show the
-          nearest of all three categories with a 5,000-acre minimum.
+          nearest of all four categories with a 5,000-acre minimum.
         </p>
         <p>
           Distances use approximate US shorelines and are rounded to 0.1 mile.
@@ -405,6 +405,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
             Census coastline data
           </a>{' '}
           includes bays and some river mouths.{' '}
+          <a href="https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Hydro/MapServer/1">
+            Census water areas
+          </a>{' '}
+          supply bays, sounds and rivers where they are at least a quarter mile
+          wide.{' '}
           <a href="https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/12">
             USGS waterbody outlines
           </a>{' '}
@@ -414,7 +419,8 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         <h3>Small towns and quiet surroundings</h3>
         <p>
           A lively small town has a cluster of independent cafés, bookstores,
-          galleries, theaters, music shops, markets, makers and similar spots,
+          galleries, museums, theaters, music and gift shops, markets, makers
+          and similar spots,
           and no more than 100,000 people within seven miles. Its strength
           averages 12 ways of defining that cluster and comparing it with nearby
           population, so no single definition decides the order. The score fades

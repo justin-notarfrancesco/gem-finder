@@ -3,6 +3,7 @@ export type LakeSize = (typeof lakeSizes)[number]
 export const waterTypes = {
   ocean: 'Atlantic or Gulf coast',
   great: 'Great Lakes',
+  sound: 'Bays, sounds & wide rivers',
   inland: 'Lakes & reservoirs',
 }
 export type WaterType = keyof typeof waterTypes
@@ -22,7 +23,7 @@ export const waterDefaults = (): WaterSettings => ({
 // Details measure to any shoreline while the filter is off.
 const anyShore: WaterSettings = {
   ...waterDefaults(),
-  types: ['ocean', 'great', 'inland'],
+  types: ['ocean', 'great', 'sound', 'inland'],
 }
 
 type Shore = { tenths: Uint16Array; ids: Uint16Array }
@@ -30,6 +31,7 @@ export type WaterData = {
   names: string[]
   ocean: Shore
   great: Shore
+  sound: Shore
   inland: Record<LakeSize, Shore>
 }
 
@@ -39,7 +41,7 @@ export function decodeWater(
   names: string[],
   n: number,
 ): WaterData {
-  if (buffer.byteLength !== n * 20 || !names.length)
+  if (buffer.byteLength !== n * 24 || !names.length)
     throw Error('Shoreline data mismatch')
   function shore(pair: number): Shore {
     return {
@@ -52,6 +54,7 @@ export function decodeWater(
     ocean: shore(0),
     great: shore(1),
     inland: { 1000: shore(2), 5000: shore(3), 10000: shore(4) },
+    sound: shore(5),
   }
 }
 

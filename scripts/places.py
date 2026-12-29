@@ -105,8 +105,44 @@ def extract():
     list(ThreadPoolExecutor(4).map(process, files))
 
 
+CHAINS = """regexp_matches(lower(title),'^(aldi|lidl)\\b')
+                or lower(brand_name) in ('aldi','lidl')
+                or regexp_matches(lower(title),'life ?time|equinox')
+                or regexp_matches(category||' '||coalesce(basic_category,''),'gym|fitness|health_club|sports_club|athletic')"""
+# Downtown venues for the small town score, by the kind each category counts as.
+VENUES = {
+    "bookstore": "books",
+    "vinyl_record_store": "music",
+    "antique_store": "antiques",
+    "art_gallery": "gallery",
+    "craft_store": "crafts",
+    "theatre_venue": "theater",
+    "performing_arts_venue": "theater",
+    "movie_theater": "cinema",
+    "music_venue": "music venue",
+    "farmers_market": "market",
+    "brewery": "maker",
+    "winery": "maker",
+    "distillery": "maker",
+    "museum": "museum",
+    "history_museum": "museum",
+    "art_museum": "museum",
+    "gift_shop": "gifts",
+}
+
+
 def extract_chains():
-    """Stream grocery and fitness records, reading only the needed columns."""
+    """Grocery and fitness records."""
+    stream("chains", CHAINS)
+
+
+def extract_venues():
+    """Downtown venues for the small town score."""
+    stream("venues", "category in (" + ",".join(f"'{c}'" for c in VENUES) + ")")
+
+
+def stream(name, condition):
+    """Save matching records, reading only the needed columns."""
     files, store = snapshot()
 
     def open_file(k):
@@ -118,17 +154,14 @@ def extract_chains():
 
     def process(job):
         k, j, groups = job
-        path = CACHE / f"chains-{files.index(k)}-{j}.parquet"
+        path = CACHE / f"{name}-{files.index(k)}-{j}.parquet"
         if path.exists() and path.stat().st_size:
             return
         db = duckdb.connect(config={"threads": 1})
         db.register("places", open_file(k).read_row_groups(groups, columns=COLUMNS))
         db.execute(
             f"""copy ({ITEMS}
-              and (regexp_matches(lower(title),'^(aldi|lidl)\\b')
-                or lower(brand_name) in ('aldi','lidl')
-                or regexp_matches(lower(title),'life ?time|equinox')
-                or regexp_matches(category||' '||coalesce(basic_category,''),'gym|fitness|health_club|sports_club|athletic')) ) to '{path}.part' (format parquet)"""
+              and ({condition}) ) to '{path}.part' (format parquet)"""
         )
         path.with_suffix(".parquet.part").replace(path)
         print(path, flush=True)
@@ -144,3 +177,4 @@ def extract_chains():
 if __name__ == "__main__":
     extract()
     extract_chains()
+    extract_venues()

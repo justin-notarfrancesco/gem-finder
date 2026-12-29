@@ -11,13 +11,14 @@ from scipy.stats import rankdata
 
 from grid import CACHE, OUT, read_shapes, sphere
 from metrics import chord, miles, normalize
+from places import VENUES
 from walkability import LAYER, database
 
 # No single definition of a lively center is right, so strength is the average over
 # several. Each pair is a radius in miles and the fewest independent venues inside it.
-# Every center also needs three kinds of venue and three venues that are not cafés.
-CENTERS = [(0.35, 5), (0.5, 5), (0.5, 8), (0.75, 8)]
-KINDS, BEYOND_CAFES = 3, 3
+# Every center also needs four kinds of venue and six venues that are not cafés.
+CENTERS = [(0.35, 10), (0.5, 10), (0.5, 16), (0.75, 16)]
+KINDS, BEYOND_CAFES = 4, 6
 # How strongly nearby population discounts the venue count.
 DISCOUNTS = [0.25, 0.5, 0.75]
 # "Small" means at most this many residents within seven miles of the center.
@@ -51,11 +52,28 @@ KIND = {
     "cider": "maker",
 }
 CHAINS = re.compile(
-    r"barnes (&|and) noble|books-a-million|half price books|michaels|hobby lobby|joann"
+    r"barnes (&|and) noble|books-a-million|half price books|^michaels|hobby lobby|joann"
     r"|guitar center|\bamc\b|regal|cinemark|gamestop|blick|gnc|vitamin shoppe"
     r"|starbuck|dunkin|tim horton|mcdonald|caribou|dutch bros|scooter.s|biggby|panera"
-    r"|7 brew|peet.s|krispy|einstein|barnie"
+    r"|7 brew|peet.s|krispy|einstein|barnie|hallmark|spencer.s|yankee candle"
+    r"|things remembered|marcus (theat|cinema)|cinepolis|showcase cinema|2nd (&|and) charles"
+    r"|follett|goodwill|edible arrangements|hickory farms|go! calendars|calendar club"
+    r"|brookstone|boxlunch|little green apple|harry (&|and) david|disney store|hobbytown"
+    r"|^f\.?y\.?e\.?$|papyrus|christmas tree shop|mardel|hastings ent|granite city food"
 )
+# The two sources often name or place one venue differently. Within this many miles,
+# matching kinds from different sources are one venue.
+SAME_VENUE = 0.03
+
+
+def same_venue(a, b, close):
+    """Whether two nearby records, each a (name, kind, source), are one venue."""
+    if a[0] == b[0]:
+        return True
+    if a[1] != b[1]:
+        return False
+    short, long = sorted((a[0], b[0]), key=len)
+    return len(short) >= 5 and short in long or close and a[2] != b[2]
 
 
 def independents():
@@ -77,6 +95,15 @@ def independents():
     points = s.points([v[:2] for v in found])
     inside = np.unique(s.STRtree(counties).query(points, predicate="within")[0])
     found = [found[i] for i in inside]
+    mapped = len(found)
+    venues = duckdb.sql(
+        """select lon,lat,title,category from '.cache/venues-*.parquet'
+      where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65
+      and title is not null order by confidence desc,lon,lat,title"""
+    ).fetchall()
+    found += [
+        (*v[:3], VENUES[v[3]]) for v in venues if not CHAINS.search(v[2].lower())
+    ]
     cafes = duckdb.sql(
         """select lon,lat,title from '.cache/poi-*.parquet'
       where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65
@@ -85,10 +112,11 @@ def independents():
     ).fetchall()
     found += [(*v, "café") for v in cafes if not CHAINS.search(v[2].lower())]
     xyz = sphere(np.array([v[:2] for v in found]))
-    names = [normalize(v[2]) for v in found]
+    records = [(normalize(v[2]), v[3], i < mapped) for i, v in enumerate(found)]
     keep = np.ones(len(found), dtype=bool)
     for a, b in sorted(cKDTree(xyz).query_pairs(chord(0.1))):
-        if keep[a] and names[a] == names[b]:
+        close = np.linalg.norm(xyz[a] - xyz[b]) <= chord(SAME_VENUE)
+        if keep[a] and keep[b] and same_venue(records[a], records[b], close):
             keep[b] = False
     kinds = np.array([v[3] for v in found])[keep]
     return np.array([v[:2] for v in found])[keep], xyz[keep], kinds
