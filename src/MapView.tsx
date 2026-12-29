@@ -59,6 +59,7 @@ function SearchBox({
     ),
     [active, setActive] = useState(false),
     [pos, setPos] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
   const q = query.toLowerCase().trim().replace(/,/g, '').replace(/\s+/g, ' ')
   const options: { text: string; i: number; place: number }[] = []
   if (active && q.length >= 2) {
@@ -92,6 +93,7 @@ function SearchBox({
       <div className="search floating">
         <Search size={19} />
         <input
+          ref={input}
           aria-label="Search cities and towns"
           value={query}
           placeholder="Search cities and towns"
@@ -135,7 +137,14 @@ function SearchBox({
               <button
                 className={k === pos ? 'highlight' : ''}
                 key={i + '-' + k}
-                onClick={() => pick(k)}
+                // Safari doesn't focus a clicked button, so the search box would
+                // lose focus and close this list before the click lands.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  pick(k)
+                  // Put away the phone keyboard.
+                  input.current?.blur()
+                }}
               >
                 <MapPin size={16} />
                 {text}
