@@ -37,7 +37,7 @@ export const descriptions = [
   'Coffee shops within 5 miles',
   'Elevation standard deviation in meters',
   'EPA National Walkability Index. A rating of 1 scores 0 and 20 scores 100.',
-  'Independent shops, arts venues and cafés in a small town within 15 miles, relative to its population. Closer scores higher.',
+  'Independent shops, arts venues and cafés in a small town within 15 miles, both in all and for its population. Closer scores higher.',
 ]
 const levels = [
   ['off', 'Off'],

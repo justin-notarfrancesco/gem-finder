@@ -422,8 +422,10 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           galleries, museums, theaters, music and gift shops, markets, makers
           and similar spots,
           and no more than 100,000 people within seven miles. Its strength
-          averages 12 ways of defining that cluster and comparing it with nearby
-          population, so no single definition decides the order. The score fades
+          averages three things: how many of these spots it has for its
+          population, how many in all, and how many are arts and culture spots
+          of different kinds. That keeps tiny towns with a few shops below real
+          hubs. The score fades
           to zero {townMiles} miles away. Details name the town that gives a hex
           its best score, which may not be the nearest. Mapping is uneven, so
           some lively towns are missing, and gaps of a point or so mean little.

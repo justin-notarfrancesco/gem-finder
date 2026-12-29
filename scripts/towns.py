@@ -19,6 +19,25 @@ from walkability import LAYER, database
 # Every center also needs four kinds of venue and six venues that are not cafés.
 CENTERS = [(0.35, 10), (0.5, 10), (0.5, 16), (0.75, 16)]
 KINDS, BEYOND_CAFES = 4, 6
+# Strength averages three things, so a tiny town with a few shops can't match a real
+# hub: venues for its population, venues in all, and arts and culture venues.
+ARTS = [
+    "books",
+    "music",
+    "antiques",
+    "gallery",
+    "crafts",
+    "arts center",
+    "theater",
+    "cinema",
+    "music venue",
+    "museum",
+]
+# A tourist strip repeats a few kinds, so each counts at most this many times among
+# all venues and among arts venues. Gift shops help a center qualify but add nothing.
+MOST_OF_A_KIND, MOST_OF_AN_ART = 5, 3
+# Fewer residents than this earn no extra credit for being small.
+FEWEST_RESIDENTS = 20_000
 # How strongly nearby population discounts the venue count.
 DISCOUNTS = [0.25, 0.5, 0.75]
 # "Small" means at most this many residents within seven miles of the center.
@@ -60,6 +79,7 @@ CHAINS = re.compile(
     r"|follett|goodwill|edible arrangements|hickory farms|go! calendars|calendar club"
     r"|brookstone|boxlunch|little green apple|harry (&|and) david|disney store|hobbytown"
     r"|^f\.?y\.?e\.?$|papyrus|christmas tree shop|mardel|hastings ent|granite city food"
+    r"|ripley|guinness world|hollywood wax|wonderworks|ole smoky"
 )
 # The two sources often name or place one venue differently. Within this many miles,
 # matching kinds from different sources are one venue.
@@ -147,12 +167,20 @@ def towns():
     xy, xyz, kinds = independents()
     codes = np.unique(kinds, return_inverse=True)[1]
     cafe = kinds == "café"
+
+    def capped(near, counted, most):
+        return np.array(
+            [np.minimum(np.bincount(codes[i][counted[i]]), most).sum() for i in near]
+        )
+
     tree = cKDTree(xyz)
-    sizes, qualifies = [], []
+    sizes, variety, culture, qualifies = [], [], [], []
     for radius, venues in CENTERS:
         near = tree.query_ball_point(xyz, chord(radius))
         size = np.array([len(i) for i in near])
         sizes.append(size)
+        variety.append(capped(near, kinds != "gifts", MOST_OF_A_KIND))
+        culture.append(capped(near, np.isin(kinds, ARTS), MOST_OF_AN_ART))
         qualifies.append(
             (size >= venues)
             & (np.array([(~cafe[i]).sum() for i in near]) >= BEYOND_CAFES)
@@ -162,15 +190,16 @@ def towns():
     people = residents(xyz[center])
     small = people <= MAX_RESIDENTS
     center, people = center[small], people[small]
-    # Rank venues per resident under each definition. A place that misses one scores
-    # zero there. The population floor stops a tiny hamlet from dominating.
+    # Rank the centers that meet each definition. A place that misses one scores zero
+    # there. The population floor stops a tiny town from dominating.
     strength = np.zeros(len(center))
-    for size, ok in zip(sizes, qualifies):
+    for size, art, ok in zip(variety, culture, qualifies):
         ok = ok[center]
-        for power in DISCOUNTS:
-            value = size[center[ok]] / np.maximum(people[ok], 3000) ** power
-            strength[ok] += rankdata(value) / ok.sum()
-    strength /= len(CENTERS) * len(DISCOUNTS)
+        venues, crowd = size[center[ok]], np.maximum(people[ok], FEWEST_RESIDENTS)
+        share = [rankdata(venues / crowd**power) for power in DISCOUNTS]
+        parts = [np.mean(share, axis=0), rankdata(venues), rankdata(art[center[ok]])]
+        strength[ok] += np.mean(parts, axis=0) / ok.sum()
+    strength /= len(CENTERS)
     # Report venues within the widest radius.
     size = sizes[-1]
 
@@ -193,10 +222,14 @@ def towns():
     reached = score > 0
     score[reached] = (score[reached] + rankdata(score[reached]) / reached.sum()) / 2
 
-    # Name each center after the nearest Census place.
+    # Name each center after the place its hex is in, or else the nearest Census place.
+    # The nearest one alone can be across a river, in another town.
     labels = json.loads((OUT / "labels.json").read_text())["cities"]
     places = np.fromfile(OUT / "cities.bin", dtype="<f4").reshape(-1, 2)
     named = cKDTree(sphere(places)).query(xyz[center])[1]
+    home = cKDTree(hexes).query(xyz[center])[1]
+    inside = ~grid["near"][home]
+    named[inside] = grid["city"][home[inside]]
     # Decide on the rounded score so a town is named only where it counts.
     raw = (score * 100).round(3)
     has = raw > 0

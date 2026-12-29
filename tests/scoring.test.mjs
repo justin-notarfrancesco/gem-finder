@@ -866,7 +866,22 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
     // Top 1% of matches. An exact rank would tie the method to these examples.
     assert.ok(best(town, city, state) <= town.count / 100, city)
     assert.ok(best(metro, city, state) > 1000, city)
+    // A handful of shops in a smaller, quieter town should not beat a real hub.
+    for (const [quiet, code] of [
+      ['Burnsville', 'NC'],
+      ['Hobart', 'NY'],
+      ['Farmington', 'ME'],
+    ])
+      assert.ok(
+        best(town, city, state) < best(town, quiet, code),
+        `${city} over ${quiet}`,
+      )
   }
+  // Across the river from Milton, KY, which has no downtown of its own.
+  assert.equal(
+    townNear(smallTowns, lookup('Madison', 'IN')).name,
+    'Madison, IN',
+  )
 })
 
 const climateBytes = gunzipSync(data('climate.bin'))

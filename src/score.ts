@@ -19,7 +19,6 @@ export const layerCount = names.length
 export const distanceLayers = 3
 // The farthest a Need allows for each distance layer, in miles.
 export const needMiles = [10, 10, 25]
-export const librariesLayer = 3
 export const terrainLayer = 5
 export const walkabilityLayer = 6
 export const livelyLayer = 7

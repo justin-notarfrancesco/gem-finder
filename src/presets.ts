@@ -1,7 +1,6 @@
 import {
   airportDefaults,
   defaults,
-  librariesLayer,
   livelyLayer,
   terrainLayer,
   type Preference,
@@ -40,7 +39,7 @@ export const presets: {
     settings: () => ({
       prefs: defaults().map((p, j) => ({
         ...p,
-        on: [livelyLayer, terrainLayer, librariesLayer].includes(j),
+        on: [livelyLayer, terrainLayer].includes(j),
         required: j === livelyLayer,
       })),
       airport: { enabled: true, miles: 75 },
