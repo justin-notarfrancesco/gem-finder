@@ -35,7 +35,6 @@ import {
   needMiles,
   displayOrder,
   layerGroups,
-  walkCutoff,
   walkPoints,
   walkabilityLayer,
   livelyLayer,
@@ -78,12 +77,14 @@ import {
   waterMask,
   type WaterSettings,
 } from './water'
-import { exclusions, urbanDefaults } from './urban'
+import { exclusions, urbanDefaults, type UrbanSettings } from './urban'
+import { reasons } from './reasons'
 import MapView, { type Target } from './MapView'
 
 function Detail({
   excludedState,
   excludedUrban,
+  urban,
   airportRadius,
   water,
   quiet,
@@ -92,11 +93,13 @@ function Detail({
   g,
   i,
   prefs,
+  cutoffs,
   result,
   close,
 }: {
   excludedState: boolean
   excludedUrban: boolean
+  urban: UrbanSettings
   airportRadius: ReturnType<typeof airportDefaults>
   water: WaterSettings
   quiet: QuietSettings
@@ -105,6 +108,7 @@ function Detail({
   g: Grid
   i: number
   prefs: Preference[]
+  cutoffs: number[]
   result: Result
   close: () => void
 }) {
@@ -127,6 +131,26 @@ function Detail({
   const walk = prefs[walkabilityLayer]
   const k = i * layerCount + walkabilityLayer
   const missesWalk = belowMinimum(g.values[k], g.raw[k], walkabilityLayer, walk)
+  const why =
+    score < 0
+      ? reasons(
+          g,
+          {
+            prefs,
+            cutoffs,
+            hiddenState: excludedState
+              ? stateNames[g.counties[g.county[i]][1]]
+              : undefined,
+            nearAvoidedCity: excludedUrban,
+            urban,
+            airport: airportRadius,
+            water,
+            quiet,
+            climate,
+          },
+          i,
+        )
+      : []
   return (
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
@@ -154,6 +178,25 @@ function Detail({
           <b>{score >= 0 ? score.toFixed(1) : '—'}</b> / 100
         </div>
       </div>
+      {score < 0 && (
+        <div className="excluded">
+          <strong>
+            {why.length ? 'Why it didn’t make the cut' : 'Not scored'}
+          </strong>
+          {why.length ? (
+            <ul>
+              {why.map(({ title, text }) => (
+                <li key={title + text}>
+                  <b>{title}</b>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>All of your preferences are off.</p>
+          )}
+        </div>
+      )}
       <div className={'row walk-score' + (missesWalk ? ' miss' : '')}>
         <span>
           <Footprints size={16} />
@@ -241,30 +284,6 @@ function Detail({
           </div>
         ))}
       </div>
-      {score < 0 && (
-        <p className="excluded">
-          {excludedState
-            ? stateNames[g.counties[g.county[i]][1]] +
-              ' is excluded by your state filter.'
-            : excludedUrban
-              ? 'Excluded by your urban area filter.'
-              : missesAirport
-                ? `Outside your ${airportRadius.miles}-mile airport radius.`
-                : missesWater
-                  ? `Outside your ${water.miles}-mile shoreline radius.`
-                  : missesQuiet
-                    ? `Over your limit of ${quiet.people.toLocaleString('en-US')} people per square mile.`
-                    : climateMisses.length
-                      ? `Hidden by your climate filter: ${climateMisses
-                          .map((key) => risks[key].title.toLowerCase())
-                          .join(', ')}.`
-                      : !result.total
-                        ? 'All of your preferences are off.'
-                        : missesWalk
-                          ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                          : 'Missing something you marked Need.'}
-        </p>
-      )}
       <div className="breakdown">
         <div className="head">
           <span>Layer</span>
@@ -763,6 +782,7 @@ function App({ g }: { g: Grid }) {
             key={selected}
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
+            urban={urban}
             airportRadius={airportRadius}
             water={water}
             quiet={quiet}
@@ -771,6 +791,7 @@ function App({ g }: { g: Grid }) {
             g={g}
             i={selected}
             prefs={prefs}
+            cutoffs={cutoffs}
             result={result}
             close={closeDetails}
           />

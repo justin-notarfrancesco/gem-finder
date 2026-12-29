@@ -179,8 +179,8 @@ export default function MapView({
     [labels, setLabels] = useState(true)
   const [opacity, setOpacity] = useState(0.94),
     [failed, setFailed] = useState(false)
-  const latest = useRef({ result, choose })
-  latest.current = { result, choose }
+  const latest = useRef({ choose })
+  latest.current = { choose }
   const [street, setStreet] = useState(false)
   const [visible, setVisible] = useState<number[]>([])
   useEffect(() => {
@@ -220,7 +220,7 @@ export default function MapView({
       locateCell(g, latLngToCell(e.lngLat.lat, e.lngLat.lng, g.res))
     m.on('mousemove', (e) => {
       const i = locate(e),
-        ok = i >= 0 && latest.current.result.scores[i] >= 0
+        ok = i >= 0
       m.getCanvas().style.cursor = ok ? 'pointer' : ''
       setHover(
         ok &&
@@ -252,10 +252,8 @@ export default function MapView({
       setVisible(rows)
     })
     m.on('click', (e) => {
-      const i = locate(e)
-      latest.current.choose(
-        i >= 0 && latest.current.result.scores[i] >= 0 ? i : -1,
-      )
+      // Hidden hexes open too, so their details can say what ruled them out.
+      latest.current.choose(locate(e))
       setHover(null)
     })
     const resize = new ResizeObserver(() => m.resize())
@@ -272,7 +270,7 @@ export default function MapView({
     const scores = result.scores
     fills.current!.update(scores, opacity * (street ? 0.4 : 1))
     const focus =
-      selection >= 0 && scores[selection] >= 0
+      selection >= 0
         ? [4, 2].map(
             (width) =>
               new PolygonLayer<Float64Array>({
@@ -434,7 +432,7 @@ export default function MapView({
           </div>
         )}
       </div>
-      {hover && selection !== hover.i && result.scores[hover.i] >= 0 && (
+      {hover && selection !== hover.i && (
         <div
           className="hover floating"
           style={{
@@ -449,7 +447,11 @@ export default function MapView({
           }}
         >
           <b>{label(g, hover.i)}</b>
-          <span>{result.scores[hover.i].toFixed(1)}</span>
+          {result.scores[hover.i] >= 0 ? (
+            <span>{result.scores[hover.i].toFixed(1)}</span>
+          ) : (
+            <span className="ruled-out">Ruled out</span>
+          )}
         </div>
       )}
       <div className="legend floating">

@@ -20,6 +20,7 @@ import {
 } from '../src/climate.ts'
 import { activePreset, presets } from '../src/presets.ts'
 import { urbanDefaults, exclusions } from '../src/urban.ts'
+import { reasons } from '../src/reasons.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
@@ -901,4 +902,50 @@ test('the climate filter is optional, inclusive and keeps other exclusions', () 
   assert.equal(climateMask(sample, climateDefaults(), before), before)
   const r = calculate(raw, values, defaults(), climateMask(climate, high))
   assert.ok(r.top.every((i) => climate.seas[i] < 5 && climate.flash[i] < 95))
+})
+test('every hidden hex has a reason and every hex on the map has none', () => {
+  const d = { raw, values, airportTenths: tenths, water, smallTowns, climate }
+  const prefs = defaults().map((p) => ({ ...p, on: true, required: true }))
+  const airport = { enabled: true, miles: 50 }
+  const quiet = { enabled: true, people: 1000 }
+  const risk = { avoid: ['seas', 'flash', 'heat'], from: 'high' }
+  const shore = { ...waterDefaults(), enabled: true, types: ['inland'] }
+  const off = {
+    prefs: defaults(),
+    cutoffs: needCutoffs(raw, values),
+    nearAvoidedCity: false,
+    urban: urbanDefaults(),
+    airport: airportDefaults(),
+    water: waterDefaults(),
+    quiet: quietDefaults(),
+    climate: climateDefaults(),
+  }
+  const cases = [
+    [{}, undefined],
+    [{ airport }, airportMask(tenths, airport)],
+    [{ quiet }, quietMask(smallTowns.density, quiet)],
+    [{ climate: risk }, climateMask(climate, risk)],
+    [{ water: shore }, waterMask(water, shore)],
+    ...prefs.map((p, j) => [
+      { prefs: defaults().map((q, k) => (k === j ? p : q)) },
+      undefined,
+    ]),
+  ]
+  for (const [change, mask] of cases) {
+    const filters = { ...off, ...change }
+    const { scores } = calculate(raw, values, filters.prefs, mask)
+    for (let i = 0; i < n; i++)
+      if (scores[i] < 0 !== reasons(d, filters, i).length > 0)
+        assert.fail(`Hex ${i} disagrees for ${JSON.stringify(change)}`)
+  }
+  // Reasons stack instead of stopping at the first.
+  const list = reasons(
+    d,
+    { ...off, hiddenState: 'New Jersey', nearAvoidedCity: true, quiet },
+    lookup('Hoboken', 'NJ'),
+  )
+  assert.deepEqual(
+    list.map((r) => r.title),
+    ['States', 'Avoid cities', 'Quiet surroundings'],
+  )
 })

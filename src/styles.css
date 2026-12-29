@@ -619,6 +619,10 @@ li svg {
   color: var(--gem);
   font-weight: 750;
 }
+.hover .ruled-out {
+  color: var(--warn);
+  font-weight: 600;
+}
 .details {
   width: 365px;
   right: 22px;
@@ -670,10 +674,36 @@ li svg {
   gap: 6px;
   align-items: center;
 }
-.excluded,
 .miss {
   color: var(--warn);
   font-size: 0.875rem;
+}
+.excluded {
+  margin: 0 0 20px;
+  padding: 0 14px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.excluded > strong {
+  color: var(--warn);
+}
+.excluded ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.excluded li {
+  margin-top: 8px;
+}
+.excluded li b {
+  display: block;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+}
+.excluded p {
+  margin: 4px 0 0;
 }
 .breakdown > div {
   display: grid;
