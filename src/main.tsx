@@ -29,7 +29,7 @@ import {
   layerCount,
   epaMinimum,
   belowMinimum,
-  clubNeedMiles,
+  needMiles,
   displayOrder,
   layerGroups,
   walkCutoff,
@@ -254,8 +254,9 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Every preference set to Want or Need counts equally toward the Gem
           score. Need also hides hexes that fall short. For walkability you
           choose the minimum, which starts at the EPA threshold of {epaMinimum}{' '}
-          out of 20 (about 50.1 out of 100). Athletic clubs
-          must be within {clubNeedMiles} miles. The others must rank at or above
+          out of 20 (about 50.1 out of 100). Value grocers
+          and Target must be within {needMiles[0]} miles, and Athletic clubs
+          within {needMiles[2]}. The others must rank at or above
           the regional median. Off removes a preference from the score.
         </p>
         <h3>Where to look</h3>

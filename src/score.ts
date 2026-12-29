@@ -16,9 +16,8 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
-export const clubLayer = 2
-// Clubs are too sparse for a median cutoff, so Need uses a fixed distance.
-export const clubNeedMiles = 25
+// The farthest a Need allows for each distance layer, in miles.
+export const needMiles = [10, 10, 25]
 export const terrainLayer = 5
 export const walkabilityLayer = 6
 // The panel lists layers in these groups. The data keeps its own order.
@@ -44,23 +43,22 @@ export function belowMinimum(
 ) {
   if (!p.on || !p.required) return false
   // A negative distance means nothing was found within 100 miles.
-  if (j === clubLayer) return raw < 0 || raw > clubNeedMiles
+  if (j < distanceLayers) return raw < 0 || raw > needMiles[j]
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
   return p.walkMinimum === undefined
     ? value < defaultWalkThreshold
     : walkPoints(value) < p.walkMinimum
 }
-// The raw value where each Need cutoff falls: the farthest qualifying
-// distance, or the smallest qualifying count or measurement.
+// The raw value where each Need cutoff falls: the fixed distance limit,
+// or the smallest qualifying count or measurement.
 export function needCutoffs(raw: Float32Array, values: Float32Array) {
   return names.map((_, j) => {
-    if (j === clubLayer) return clubNeedMiles
-    const farthest = j < distanceLayers
-    let cutoff = farthest ? -Infinity : Infinity
+    if (j < distanceLayers) return needMiles[j]
+    let cutoff = Infinity
     for (let k = j; k < raw.length; k += layerCount) {
       if (values[k] < 0.5) continue
-      if (farthest ? raw[k] > cutoff : raw[k] < cutoff) cutoff = raw[k]
+      if (raw[k] < cutoff) cutoff = raw[k]
     }
     return cutoff
   })

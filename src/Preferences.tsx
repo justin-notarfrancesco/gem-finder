@@ -45,7 +45,7 @@ const places = ['a Trader Joe’s, ALDI or Lidl', 'a Target', 'a club']
 
 function needText(j: number, cutoff: number) {
   if (j < distanceLayers)
-    return `Only within ${Number(cutoff.toFixed(1))} mi of ${places[j]}`
+    return `Only within ${cutoff} mi of ${places[j]}`
   if (j === terrainLayer) return 'Only the hillier half of the region'
   const [one, many] =
     j === 3 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']

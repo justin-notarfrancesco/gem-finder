@@ -18,7 +18,6 @@ import {
   defaults,
   contributions,
   layerCount,
-  clubLayer,
   displayOrder,
   distanceLayers,
   names,
@@ -90,16 +89,16 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(
     ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5],
-    ...[1, 0.49, 1, 1, 1, 1, 1],
+    ...[1, 1, 1, 0.49, 1, 1, 1],
   )
   const p = defaults()
   assert.equal(calculate(sample, sample, p).scores[0], 50)
-  p[1].required = true
-  p[1].weight = 0
+  p[3].required = true
+  p[3].weight = 0
   const r = calculate(sample, sample, p)
   assert.deepEqual(r.top, [0])
   assert.equal(r.scores[1], -1)
-  p[1].on = false
+  p[3].on = false
   assert.equal(calculate(sample, sample, p).count, 2)
   p.forEach((o) => (o.weight = 0))
   assert.equal(calculate(sample, sample, p).count, 0)
@@ -672,7 +671,7 @@ test('shorelines combine with airport exclusions and preserve rankings by origin
 })
 test('Need cutoffs shown in the panel match the places each Need keeps', () => {
   const cutoffs = needCutoffs(raw, values)
-  assert.equal(cutoffs[clubLayer], 25)
+  assert.deepEqual(cutoffs.slice(0, distanceLayers), [10, 10, 25])
   for (let j = 0; j < walkabilityLayer; j++) {
     const p = defaults()
     p[j].required = true
