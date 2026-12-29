@@ -1,5 +1,6 @@
 import { decodeWater, type WaterData } from './water'
 import type { UrbanIndex } from './urban'
+import { decodeClimate, type Climate } from './climate'
 import { decodeTowns, type SmallTowns } from './towns'
 import { layerCount } from './score'
 type Label = [string, string]
@@ -8,6 +9,7 @@ type Airport = { code: string; name: string }
 export type Grid = {
   water: WaterData
   smallTowns: SmallTowns
+  climate: Climate
   airports: Airport[]
   airportTenths: Uint16Array
   nearestAirport: Uint8Array
@@ -67,6 +69,7 @@ export async function load(): Promise<Grid> {
     shores,
     townNames,
     townData,
+    climateData,
   ] = await Promise.all([
     get('grid.json').then((r) => r.json()),
     unpack('grid.bin'),
@@ -88,6 +91,7 @@ export async function load(): Promise<Grid> {
       (r) => r.json() as Promise<SmallTowns['names']>,
     ),
     unpack('small-towns.bin'),
+    unpack('climate.bin'),
   ])
   if (
     airportData.byteLength !== n * 3 ||
@@ -109,6 +113,7 @@ export async function load(): Promise<Grid> {
     airports,
     water: decodeWater(shores, shoreNames, n),
     smallTowns: decodeTowns(townData, townNames, n),
+    climate: decodeClimate(climateData, n),
     airportTenths: new Uint16Array(airportData, 0, n),
     nearestAirport: new Uint8Array(airportData, 2 * n, n),
     urban,

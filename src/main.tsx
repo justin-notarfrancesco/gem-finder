@@ -5,6 +5,7 @@ import {
   Waves,
   Store,
   Trees,
+  CloudLightning,
   Footprints,
   SlidersHorizontal,
   Trophy,
@@ -52,6 +53,16 @@ import AirportFilter from './AirportFilter'
 import UrbanFilter from './UrbanFilter'
 import WaterFilter from './WaterFilter'
 import QuietFilter from './QuietFilter'
+import ClimateFilter from './ClimateFilter'
+import {
+  climateDefaults,
+  climateMask,
+  missesClimate,
+  riskKeys,
+  riskLevel,
+  risks,
+  type ClimateSettings,
+} from './climate'
 import { Segments } from './controls'
 import { activePreset, presets, type PresetKey } from './presets'
 import {
@@ -76,6 +87,7 @@ function Detail({
   airportRadius,
   water,
   quiet,
+  climate,
   place,
   g,
   i,
@@ -88,6 +100,7 @@ function Detail({
   airportRadius: ReturnType<typeof airportDefaults>
   water: WaterSettings
   quiet: QuietSettings
+  climate: ClimateSettings
   place: number
   g: Grid
   i: number
@@ -104,6 +117,7 @@ function Detail({
   const town = townNear(g.smallTowns, i)
   const missesTown =
     prefs[livelyLayer].on && prefs[livelyLayer].required && !town
+  const climateMisses = missesClimate(g.climate, climate, i)
   const density = densityAt(g.smallTowns, i)
   const missesQuiet =
     quiet.enabled && (density === undefined || density > quiet.people)
@@ -210,6 +224,23 @@ function Detail({
           {density === undefined ? 'No data' : density.toLocaleString('en-US')}
         </strong>
       </div>
+      <div className="walk-score proximity-detail climate-detail">
+        <div className="row">
+          <span>
+            <CloudLightning size={16} />
+            Climate risks
+          </span>
+        </div>
+        {riskKeys.map((key) => (
+          <div key={key}>
+            <div className={climateMisses.includes(key) ? 'row miss' : 'row'}>
+              <span>{risks[key].title}</span>
+              <strong>{riskLevel(g.climate, key, i)}</strong>
+            </div>
+            <p>{risks[key].text(g.climate[key][i])}</p>
+          </div>
+        ))}
+      </div>
       {score < 0 && (
         <p className="excluded">
           {excludedState
@@ -223,11 +254,15 @@ function Detail({
                   ? `Outside your ${water.miles}-mile shoreline radius.`
                   : missesQuiet
                     ? `Over your limit of ${quiet.people.toLocaleString('en-US')} people per square mile.`
-                    : !result.total
-                      ? 'All of your preferences are off.'
-                      : missesWalk
-                        ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
-                        : 'Missing something you marked Need.'}
+                    : climateMisses.length
+                      ? `Hidden by your climate filter: ${climateMisses
+                          .map((key) => risks[key].title.toLowerCase())
+                          .join(', ')}.`
+                      : !result.total
+                        ? 'All of your preferences are off.'
+                        : missesWalk
+                          ? `Excluded by your walkability minimum of ${walkCutoff(walk)}.`
+                          : 'Missing something you marked Need.'}
         </p>
       )}
       <div className="breakdown">
@@ -373,6 +408,26 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Census block groups overlapping each hex. The counts come from the
           EPA’s 2021 data and predate recent growth.
         </p>
+        <h3>Climate risks</h3>
+        <p>
+          This filter hides places with a high risk, or an elevated one too, for
+          each risk you pick. It compares places. It is not a forecast for an
+          address, and a lower rating does not mean safe.
+        </p>
+        <p>
+          Rising seas is the share of land that NOAA projects would flood with
+          one meter of sea level rise by 2100, high from {risks.seas.high}%.
+          Flash floods and landslides multiplies how steep the land is within
+          three miles by how much rain falls in a once-in-100-years day, high in
+          the top 5% of the region. Extreme heat counts projected days above
+          95°F around mid-century with intermediate emissions, high from{' '}
+          {risks.heat.high} days.
+        </p>
+        <p>
+          River flooding on flatter land, wind, wildfire and drought are not
+          covered. The rain estimates use past records, so they do not include
+          future warming.
+        </p>
         <h3>Eight layers, one score</h3>
         <p>
           Value grocers measures miles to the nearest Trader Joe’s, ALDI or
@@ -481,6 +536,7 @@ function App({ g }: { g: Grid }) {
   const [airportRadius, setAirportRadius] = useState(airportDefaults)
   const [water, setWater] = useState(waterDefaults)
   const [quiet, setQuiet] = useState(quietDefaults)
+  const [climate, setClimate] = useState(climateDefaults)
   const stateFlags = useMemo(
     () => stateMask(g.county, g.counties, excluded),
     [g, excluded],
@@ -497,9 +553,13 @@ function App({ g }: { g: Grid }) {
     () => waterMask(g.water, water, airportFlags),
     [g, water, airportFlags],
   )
-  const filtered = useMemo(
+  const quietFlags = useMemo(
     () => quietMask(g.smallTowns.density, quiet, waterFlags),
     [g, quiet, waterFlags],
+  )
+  const filtered = useMemo(
+    () => climateMask(g.climate, climate, quietFlags),
+    [g, climate, quietFlags],
   )
   const result = useMemo(
     () => calculate(g.raw, g.values, prefs, filtered),
@@ -512,6 +572,7 @@ function App({ g }: { g: Grid }) {
     setAirportRadius(airportDefaults())
     setWater(waterDefaults())
     setQuiet(quietDefaults())
+    setClimate(climateDefaults())
   }
   const preset = activePreset({ prefs, airport: airportRadius, quiet })
   function applyPreset(key: PresetKey) {
@@ -636,6 +697,7 @@ function App({ g }: { g: Grid }) {
           <AirportFilter radius={airportRadius} update={setAirportRadius} />
           <WaterFilter settings={water} update={setWater} />
           <QuietFilter quiet={quiet} update={setQuiet} />
+          <ClimateFilter settings={climate} update={setClimate} />
         </div>
         <div {...panelProps('top')}>
           <div className="section-title row">
@@ -704,6 +766,7 @@ function App({ g }: { g: Grid }) {
             airportRadius={airportRadius}
             water={water}
             quiet={quiet}
+            climate={climate}
             place={place}
             g={g}
             i={selected}
@@ -721,20 +784,22 @@ function App({ g }: { g: Grid }) {
               {result.total
                 ? excluded.size === states.length
                   ? 'Select at least one state.'
-                  : water.enabled
-                    ? 'Try a larger shoreline radius or pick more kinds of water.'
-                    : airportRadius.enabled
-                      ? 'Try increasing the airport radius or relaxing other filters.'
-                      : quiet.enabled
-                        ? 'Try allowing more people per square mile.'
-                        : excluded.size
-                          ? 'Try including more states or relaxing other filters.'
-                          : mask
-                            ? 'Try avoiding fewer cities or relaxing other filters.'
-                            : prefs[walkabilityLayer].on &&
-                                prefs[walkabilityLayer].required
-                              ? 'Try lowering the walkability minimum.'
-                              : 'Try changing a Need to a Want.'
+                  : climate.avoid.length
+                    ? 'Try avoiding fewer climate risks, or high risks only.'
+                    : water.enabled
+                      ? 'Try a larger shoreline radius or pick more kinds of water.'
+                      : airportRadius.enabled
+                        ? 'Try increasing the airport radius or relaxing other filters.'
+                        : quiet.enabled
+                          ? 'Try allowing more people per square mile.'
+                          : excluded.size
+                            ? 'Try including more states or relaxing other filters.'
+                            : mask
+                              ? 'Try avoiding fewer cities or relaxing other filters.'
+                              : prefs[walkabilityLayer].on &&
+                                  prefs[walkabilityLayer].required
+                                ? 'Try lowering the walkability minimum.'
+                                : 'Try changing a Need to a Want.'
                 : 'Set at least one preference to Want or Need.'}
             </span>
             <button className="link" onClick={reset}>

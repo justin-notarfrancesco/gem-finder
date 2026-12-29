@@ -13,6 +13,7 @@ from metrics import amenities, export
 from terrain import terrain
 from walkability import walkability
 from towns import towns
+from climate import climate
 from acceptance import test
 
 if __name__ == "__main__":
@@ -30,6 +31,7 @@ if __name__ == "__main__":
     terrain()
     walkability()
     towns()
+    climate()
     export()
     if not test():
         raise SystemExit("Review the geographic acceptance report before publishing.")

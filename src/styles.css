@@ -1095,6 +1095,13 @@ article h3 {
 .proximity-detail .row {
   gap: 6px;
 }
+.climate-detail > div + div {
+  margin: 6px 0 0 22px;
+  font-size: 0.8125rem;
+}
+.climate-detail > div + div p {
+  margin: 1px 0 0;
+}
 .proximity-detail strong {
   white-space: nowrap;
 }

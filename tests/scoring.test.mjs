@@ -11,6 +11,13 @@ import {
   quietMask,
   townNear,
 } from '../src/towns.ts'
+import {
+  climateDefaults,
+  climateMask,
+  decodeClimate,
+  missesClimate,
+  riskLevel,
+} from '../src/climate.ts'
 import { activePreset, presets } from '../src/presets.ts'
 import { urbanDefaults, exclusions } from '../src/urban.ts'
 import { test } from 'node:test'
@@ -839,4 +846,59 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
     assert.ok(best(town, city, state) <= town.count / 100, city)
     assert.ok(best(metro, city, state) > 1000, city)
   }
+})
+
+const climateBytes = gunzipSync(data('climate.bin'))
+const climate = decodeClimate(
+  climateBytes.buffer.slice(
+    climateBytes.byteOffset,
+    climateBytes.byteOffset + climateBytes.byteLength,
+  ),
+  n,
+)
+test('climate ratings flag inland flood country and low coasts separately', () => {
+  const level = (key, city, state) =>
+    riskLevel(climate, key, lookup(city, state))
+  // Hit by Helene in 2024, eastern Kentucky in 2022 and Vermont in 2023.
+  for (const [city, state] of [
+    ['Black Mountain', 'NC'],
+    ['Burnsville', 'NC'],
+    ['Whitesburg', 'KY'],
+    ['Ludlow', 'VT'],
+  ]) {
+    assert.equal(level('flash', city, state), 'High', city)
+    assert.equal(level('seas', city, state), 'Lower', city)
+  }
+  for (const [city, state] of [
+    ['Miami Beach', 'FL'],
+    ['Key West', 'FL'],
+    ['Galveston', 'TX'],
+    ['Houma', 'LA'],
+  ]) {
+    assert.equal(level('seas', city, state), 'High', city)
+    assert.equal(level('flash', city, state), 'Lower', city)
+  }
+  assert.equal(level('heat', 'Dallas', 'TX'), 'High')
+  assert.equal(level('heat', 'Woodstock', 'NY'), 'Lower')
+})
+test('the climate filter is optional, inclusive and keeps other exclusions', () => {
+  const sample = {
+    seas: Uint8Array.of(0, 1, 5, 0, 255),
+    flash: Uint8Array.of(89, 90, 0, 95, 0),
+    heat: Uint8Array.of(0, 0, 0, 0, 0),
+  }
+  assert.equal(climateMask(sample, climateDefaults()), undefined)
+  const high = { avoid: ['seas', 'flash'], from: 'high' }
+  assert.deepEqual([...climateMask(sample, high)], [0, 0, 1, 1, 1])
+  assert.deepEqual(
+    [...climateMask(sample, { ...high, from: 'elevated' })],
+    [0, 1, 1, 1, 1],
+  )
+  assert.deepEqual(missesClimate(sample, high, 3), ['flash'])
+  const before = Uint8Array.of(2, 0, 0, 0, 0)
+  assert.deepEqual([...climateMask(sample, high, before)], [2, 0, 1, 1, 1])
+  assert.deepEqual([...before], [2, 0, 0, 0, 0])
+  assert.equal(climateMask(sample, climateDefaults(), before), before)
+  const r = calculate(raw, values, defaults(), climateMask(climate, high))
+  assert.ok(r.top.every((i) => climate.seas[i] < 5 && climate.flash[i] < 95))
 })
