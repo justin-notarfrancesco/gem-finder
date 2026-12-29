@@ -16,8 +16,17 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
+export const clubLayer = 2
+// Clubs are too sparse for a median cutoff, so Need uses a fixed distance.
+export const clubNeedMiles = 25
 export const terrainLayer = 5
 export const walkabilityLayer = 6
+// The panel lists layers in these groups. The data keeps its own order.
+export const layerGroups = [
+  { title: 'Neighborhood', layers: [6, 4, 3, 5] },
+  { title: 'Shopping and fitness', layers: [1, 0, 2] },
+]
+export const displayOrder = layerGroups.flatMap((group) => group.layers)
 export const epaMinimum = 10.51
 const defaultWalkThreshold = Math.fround((epaMinimum - 1) / 19)
 // Match the one-decimal score shown when walkability is the only weighted layer.
@@ -27,8 +36,15 @@ export function walkPoints(value: number) {
 export function walkCutoff(p: Preference) {
   return p.required ? (p.walkMinimum ?? walkPoints(defaultWalkThreshold)) : 0
 }
-export function belowMinimum(value: number, j: number, p: Preference) {
+export function belowMinimum(
+  value: number,
+  raw: number,
+  j: number,
+  p: Preference,
+) {
   if (!p.on || !p.required) return false
+  // A negative distance means nothing was found within 100 miles.
+  if (j === clubLayer) return raw < 0 || raw > clubNeedMiles
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
   return p.walkMinimum === undefined
@@ -39,6 +55,7 @@ export function belowMinimum(value: number, j: number, p: Preference) {
 // distance, or the smallest qualifying count or measurement.
 export function needCutoffs(raw: Float32Array, values: Float32Array) {
   return names.map((_, j) => {
+    if (j === clubLayer) return clubNeedMiles
     const farthest = j < distanceLayers
     let cutoff = farthest ? -Infinity : Infinity
     for (let k = j; k < raw.length; k += layerCount) {
@@ -85,6 +102,7 @@ export function airportMask(
 }
 
 export function calculate(
+  raw: Float32Array,
   values: Float32Array,
   prefs: Preference[],
   excluded?: Uint8Array,
@@ -101,8 +119,9 @@ export function calculate(
       if (excluded?.[i]) continue
       let sum = 0
       for (let j = 0; j < layerCount; j++) {
-        const value = values[layerCount * i + j]
-        if (belowMinimum(value, j, prefs[j])) continue outer
+        const k = layerCount * i + j
+        const value = values[k]
+        if (belowMinimum(value, raw[k], j, prefs[j])) continue outer
         sum += weights[j] * value
       }
       scores[i] = (100 * sum) / total

@@ -29,6 +29,9 @@ import {
   layerCount,
   epaMinimum,
   belowMinimum,
+  clubNeedMiles,
+  displayOrder,
+  layerGroups,
   walkCutoff,
   walkPoints,
   walkabilityLayer,
@@ -87,7 +90,12 @@ function Detail({
   const pts = contributions(g.values, i, prefs, result.total, score)
   const walk = prefs[walkabilityLayer]
   const k = i * layerCount + walkabilityLayer
-  const missesWalk = belowMinimum(g.values[k], walkabilityLayer, walk)
+  const missesWalk = belowMinimum(
+    g.values[k],
+    g.raw[k],
+    walkabilityLayer,
+    walk,
+  )
   return (
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
@@ -179,9 +187,9 @@ function Detail({
           <span>0–1 score</span>
           <span>Points</span>
         </div>
-        {prefs.map((p, j) => (
+        {displayOrder.map((j) => (
           <div
-            className={!p.on ? 'disabled' : ''}
+            className={!prefs[j].on ? 'disabled' : ''}
             key={j}
             title={descriptions[j]}
           >
@@ -189,12 +197,19 @@ function Detail({
             <span>{rawText(g.raw[i * layerCount + j], j)}</span>
             <span
               className={
-                belowMinimum(g.values[i * layerCount + j], j, p) ? 'miss' : ''
+                belowMinimum(
+                  g.values[i * layerCount + j],
+                  g.raw[i * layerCount + j],
+                  j,
+                  prefs[j],
+                )
+                  ? 'miss'
+                  : ''
               }
             >
               {g.values[i * layerCount + j].toFixed(3)}
             </span>
-            <b>{!p.on ? 'Off' : pts[j].toFixed(1)}</b>
+            <b>{!prefs[j].on ? 'Off' : pts[j].toFixed(1)}</b>
           </div>
         ))}
       </div>
@@ -239,7 +254,8 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           Every preference set to Want or Need counts equally toward the Gem
           score. Need also hides hexes that fall short. For walkability you
           choose the minimum, which starts at the EPA threshold of {epaMinimum}{' '}
-          out of 20 (about 50.1 out of 100). The others must rank at or above
+          out of 20 (about 50.1 out of 100). Athletic clubs
+          must be within {clubNeedMiles} miles. The others must rank at or above
           the regional median. Off removes a preference from the score.
         </p>
         <h3>Where to look</h3>
@@ -413,7 +429,7 @@ function App({ g }: { g: Grid }) {
     [g, water, airportFlags],
   )
   const result = useMemo(
-    () => calculate(g.values, prefs, filtered),
+    () => calculate(g.raw, g.values, prefs, filtered),
     [g, prefs, filtered],
   )
   function reset() {
@@ -498,14 +514,19 @@ function App({ g }: { g: Grid }) {
           <p className="section-note">
             Wants raise a place’s score. Needs also hide places that fall short.
           </p>
-          {prefs.map((p, j) => (
-            <PreferenceRow
-              key={j}
-              j={j}
-              p={p}
-              cutoff={cutoffs[j]}
-              change={(v) => change(j, v)}
-            />
+          {layerGroups.map(({ title, layers }) => (
+            <section className="layer-group" key={title}>
+              <h3>{title}</h3>
+              {layers.map((j) => (
+                <PreferenceRow
+                  key={j}
+                  j={j}
+                  p={prefs[j]}
+                  cutoff={cutoffs[j]}
+                  change={(v) => change(j, v)}
+                />
+              ))}
+            </section>
           ))}
           <div className="section-title row">
             <h2>Where to look</h2>

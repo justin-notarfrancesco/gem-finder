@@ -213,6 +213,15 @@ nav button[aria-pressed='true']:after {
   color: var(--sub);
   margin: -8px 0 8px;
 }
+.layer-group + .layer-group {
+  margin-top: 10px;
+}
+.layer-group h3 {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--sub);
+}
 .preference {
   padding: 7px 0;
 }
