@@ -5,7 +5,7 @@ import { decodeWater, type WaterData, type WaterDistances } from './water'
 import type { UrbanArea, UrbanIndex } from './urban'
 import { decodeClimate, type Climate } from './climate'
 import { decodeTowns, type SmallTowns } from './towns'
-import { layerCount, type Place, type Result } from './score'
+import { layerCount, type Downtown, type Place, type Result } from './score'
 import type { Impact } from './impact'
 import { presets, type PresetKey } from './presets'
 import type { ColumnFile } from './plan'
@@ -21,6 +21,7 @@ type Manifest = {
   divisors: number[]
   floors: number[][]
   cutoffs: number[]
+  downtowns: Downtown[]
   presets: {
     key: PresetKey
     top: number[]
@@ -54,7 +55,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-6', init)
+  const r = await fetch('/data/' + name + '?v=towns-7', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -335,6 +336,9 @@ export function label(g: Grid, i: number) {
   if (code === 0xffff) return county(g, i)
   return (code & 0x8000 ? 'Near ' : '') + g.cities[code & 0x7fff].join(', ')
 }
+// A Top 25 entry goes by its lively downtown, or else its best hex.
+export const placeName = (g: Grid, { i, downtown }: Place) =>
+  downtown === undefined ? label(g, i) : g.cities[downtown].join(', ')
 // The other towns in a Top 25 entry, best first. The state is only worth
 // repeating when it changes.
 export function nearbyNames(g: Grid, { i, nearby }: Place) {

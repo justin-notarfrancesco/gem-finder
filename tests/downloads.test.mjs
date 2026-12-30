@@ -147,7 +147,12 @@ test('ready-made presets show the same scores, order and count as scoring them',
     assert.deepEqual(g.presets[k], {
       key,
       ...rest,
-      places: topPlaces(scores, city, county, new Float32Array(grid, 8 * n, 2 * n)),
+      places: topPlaces(scores, {
+        city,
+        county,
+        xy: new Float32Array(grid, 8 * n, 2 * n),
+        downtowns: g.downtowns,
+      }),
       impact,
     })
     for (let i = 0; i < n; i++) {
@@ -155,6 +160,17 @@ test('ready-made presets show the same scores, order and count as scoring them',
       if (score.toFixed(1) !== scores[i].toFixed(1)) assert.fail(`${key} ${i}`)
     }
   })
+})
+test('Top 25 entries go by their lively downtown, and big cities keep their names', () => {
+  const { cities } = JSON.parse(read('data', 'labels.json'))
+  const entries = (key) => g.presets.find((p) => p.key === key).places
+  const titles = entries('town').map((p) => cities[p.downtown]?.join(', '))
+  for (const name of ['Black Mountain, NC', 'Ithaca, NY', 'Jim Thorpe, PA'])
+    assert.ok(titles.includes(name), name)
+  const boston = entries('metroburb').find(
+    ({ i }) => cities[city[i] & 0x7fff]?.join(', ') === 'Boston, MA',
+  )
+  assert.equal(boston.downtown, undefined)
 })
 test('deferred layers and the shared score are exact', () => {
   for (let j = 0; j < layerCount; j++) {

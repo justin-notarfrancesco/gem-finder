@@ -15,7 +15,14 @@ import {
   X,
 } from 'lucide-react'
 import { missesClimate, riskKeys, riskLevel, risks } from './climate'
-import { county, label, useDetails, type Details, type Grid } from './data'
+import {
+  county,
+  label,
+  placeName,
+  useDetails,
+  type Details,
+  type Grid,
+} from './data'
 import { cellHex } from './geometry'
 import type { Settings } from './plan'
 import { descriptions } from './Preferences'
@@ -29,11 +36,13 @@ import {
   layerCount,
   livelyLayer,
   names,
+  placeKey,
   rawText,
   terrainLayer,
   townMiles,
   walkabilityLayer,
   walkPoints,
+  type Place,
   type Preference,
   type Result,
 } from './score'
@@ -55,12 +64,15 @@ type HexProps = {
 }
 export default function Detail({
   place,
+  entry,
   saved,
   save,
   close,
   ...hex
 }: HexProps & {
   place: number
+  // The Top 25 entry this hex stands for, if any.
+  entry?: Place
   saved: boolean
   save: () => void
   close: () => void
@@ -69,14 +81,24 @@ export default function Detail({
   const { details, failed, retry } = useDetails(g, i)
   const shared = place >= 0 && place !== g.city[i]
   const score = hex.result.scores[i]
+  const title = shared
+    ? g.cities[place].join(', ')
+    : entry
+      ? placeName(g, entry)
+      : label(g, i)
+  // An entry can go by its downtown when its best hex is in the next town.
+  const elsewhere =
+    !shared &&
+    entry?.downtown !== undefined &&
+    entry.downtown !== placeKey(g.city[i], g.county[i])
   return (
     <aside className="details floating" aria-label="Place details">
       <div className="row detail-top">
         <div>
-          <h2>{shared ? g.cities[place].join(', ') : label(g, i)}</h2>
+          <h2>{title}</h2>
           <p>
             <MapPin size={14} />
-            {county(g, i)}
+            {elsewhere ? `Best area: ${label(g, i)}` : county(g, i)}
           </p>
         </div>
         <button className="icon" aria-label="Close details" onClick={close}>

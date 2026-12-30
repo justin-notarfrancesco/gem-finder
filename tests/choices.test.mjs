@@ -123,9 +123,12 @@ test('each town is listed once, with its best hex', () => {
   assert.deepEqual(
     topPlaces(
       Float32Array.of(50, 90, -1, 70, 95, 60),
-      [1, 1 | near, 1, 2, 0xffff, 0xffff],
-      [0, 0, 0, 0, 1, 2],
-      [0, 1, 2, 3, 4, 5].flatMap((lng) => [lng, 0]),
+      {
+        city: [1, 1 | near, 1, 2, 0xffff, 0xffff],
+        county: [0, 0, 0, 0, 1, 2],
+        xy: [0, 1, 2, 3, 4, 5].flatMap((lng) => [lng, 0]),
+        downtowns: [],
+      },
     ),
     [
       { i: 4, nearby: [] },
@@ -140,9 +143,12 @@ test('towns within five miles share an entry, even once the list is full', () =>
   const places = (limit) =>
     topPlaces(
       Float32Array.of(90, 80, 70, 60, 50, 50),
-      [0, 1, 2, 3, 4, 4],
-      [0, 0, 0, 0, 0, 0],
-      [0, 0.06, 0.08, 0.13, 1, 1].flatMap((lng) => [lng, 0]),
+      {
+        city: [0, 1, 2, 3, 4, 4],
+        county: [0, 0, 0, 0, 0, 0],
+        xy: [0, 0.06, 0.08, 0.13, 1, 1].flatMap((lng) => [lng, 0]),
+        downtowns: [],
+      },
       limit,
     )
   // The third is out of the first's reach, though the second is close to both.
@@ -153,6 +159,26 @@ test('towns within five miles share an entry, even once the list is full', () =>
     { i: 4, nearby: [] },
   ])
   assert.deepEqual(places(1), [{ i: 0, nearby: [1] }])
+})
+test('towns near a lively downtown share an entry under its name', () => {
+  // The downtown is town 2. Town 3 is 6.9 miles away from it, and town 4 has
+  // its own downtown even though its best hex is close to town 2.
+  assert.deepEqual(
+    topPlaces(Float32Array.of(90, 80, 70, 60, 50), {
+      city: [0, 1, 2, 3, 4],
+      county: [0, 0, 0, 0, 0],
+      xy: [0, 0.08, 0.04, 0.14, 0.05].flatMap((lng) => [lng, 0]),
+      downtowns: [
+        [2, 0.04, 0],
+        [4, 1, 0],
+      ],
+    }),
+    [
+      { i: 0, downtown: 2, nearby: [0, 1] },
+      { i: 3, nearby: [] },
+      { i: 4, downtown: 4, nearby: [] },
+    ],
+  )
 })
 test('a preference that matters most counts double', () => {
   const prefs = defaults().map((p, j) => ({ ...p, on: j < 2 }))

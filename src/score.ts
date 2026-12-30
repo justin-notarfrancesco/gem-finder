@@ -189,27 +189,55 @@ function rank(scores: Float32Array, total: number): Result {
   }
   return { scores, top, count, total }
 }
-// The best hex among neighboring towns and the best hex in each of the other
-// towns. Hexes near a town count with it.
-export type Place = { i: number; nearby: number[] }
+// A lively downtown: its Census place, longitude and latitude.
+export type Downtown = [number, number, number]
+// The best hex in a group of neighboring towns, the lively downtown they share
+// if there is one, and the best hex in each other town. Hexes near a town count
+// with it.
+export type Place = { i: number; downtown?: number; nearby: number[] }
+export type Locations = {
+  city: ArrayLike<number>
+  county: ArrayLike<number>
+  xy: ArrayLike<number>
+  downtowns: Downtown[]
+}
 export const placeKey = (city: number, county: number) =>
   city === 0xffff ? 0x10000 + county : city & 0x7fff
-// Towns whose best hexes are this close share one entry, so one popular area
-// can't fill the list under several names.
+// Towns whose best hexes are this close to a lively downtown, or to each other,
+// share one entry, so one popular area can't fill the list under several names.
 export const groupMiles = 5
 // Flat-earth distance, which is accurate at the few miles that matter here.
-function milesApart(xy: ArrayLike<number>, a: number, b: number) {
+export function milesApart(
+  lng: number,
+  lat: number,
+  otherLng: number,
+  otherLat: number,
+) {
   const radians = Math.PI / 180
-  const y = xy[2 * a + 1] - xy[2 * b + 1]
-  const middle = (xy[2 * a + 1] + xy[2 * b + 1]) / 2
-  const x = (xy[2 * a] - xy[2 * b]) * Math.cos(middle * radians)
-  return Math.hypot(x, y) * radians * 3958.8
+  const x = (lng - otherLng) * Math.cos(((lat + otherLat) / 2) * radians)
+  return Math.hypot(x, lat - otherLat) * radians * 3958.8
+}
+// The closest item in reach, if any.
+function closest<T>(
+  items: Iterable<T>,
+  point: (item: T) => [number, number],
+  [lng, lat]: [number, number],
+) {
+  let found: T | undefined,
+    reach = groupMiles
+  for (const item of items) {
+    const [x, y] = point(item)
+    const away = milesApart(x, y, lng, lat)
+    if (away <= reach) {
+      found = item
+      reach = away
+    }
+  }
+  return found
 }
 export function topPlaces(
   scores: Float32Array,
-  city: ArrayLike<number>,
-  county: ArrayLike<number>,
-  xy: ArrayLike<number>,
+  { city, county, xy, downtowns }: Locations,
   limit = 25,
 ): Place[] {
   const best = new Map<number, number>()
@@ -219,23 +247,43 @@ export function topPlaces(
     const top = best.get(key)
     if (top === undefined || scores[i] > scores[top]) best.set(key, i)
   }
+  const point = (i: number): [number, number] => [xy[2 * i], xy[2 * i + 1]]
+  const own = new Set(downtowns.map(([place]) => place))
+  // Downtowns by tenth of a degree north, about seven miles, so each town only
+  // checks the few that could be in reach.
+  const band = (lat: number) => Math.floor(lat * 10)
+  const bands = new Map<number, Downtown[]>()
+  for (const d of downtowns) {
+    const list = bands.get(band(d[2]))
+    if (list) list.push(d)
+    else bands.set(band(d[2]), [d])
+  }
+  const around = (lat: number) =>
+    [-1, 0, 1].flatMap((step) => bands.get(band(lat) + step) ?? [])
   const groups: Place[] = []
-  const towns = [...best.values()].sort(
-    (a, b) => scores[b] - scores[a] || a - b,
+  const byDowntown = new Map<number, Place>()
+  const towns = [...best].sort(
+    ([, a], [, b]) => scores[b] - scores[a] || a - b,
   )
-  // Each town joins the closest higher-scoring entry in reach or starts its own.
-  for (const i of towns) {
-    let closest: Place | undefined,
-      reach = groupMiles
-    for (const group of groups) {
-      const away = milesApart(xy, group.i, i)
-      if (away <= reach) {
-        closest = group
-        reach = away
-      }
+  for (const [key, i] of towns) {
+    // A town with its own lively downtown stays with it.
+    const downtown = own.has(key)
+      ? key
+      : closest(around(xy[2 * i + 1]), ([, lng, lat]) => [lng, lat], point(i))?.[0]
+    const group =
+      downtown === undefined
+        ? closest(groups, (g) => point(g.i), point(i))
+        : byDowntown.get(downtown)
+    if (group) {
+      if (key !== downtown) group.nearby.push(i)
+    } else if (groups.length < limit) {
+      const added: Place =
+        downtown === undefined
+          ? { i, nearby: [] }
+          : { i, downtown, nearby: key === downtown ? [] : [i] }
+      groups.push(added)
+      if (downtown !== undefined) byDowntown.set(downtown, added)
     }
-    if (closest) closest.nearby.push(i)
-    else if (groups.length < limit) groups.push({ i, nearby: [] })
   }
   return groups
 }

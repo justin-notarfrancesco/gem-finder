@@ -11,7 +11,9 @@ import {
   airportMask,
   calculate,
   defaults,
+  groupMiles,
   layerCount,
+  milesApart,
   needCutoffs,
   needFloors,
   topPlaces,
@@ -73,6 +75,40 @@ const trails = u16(unzip('trails.bin'))
 const climateBytes = unzip('climate.bin')
 const climate = [0, 1, 2].map((j) => new Uint8Array(climateBytes, j * n, n))
 
+// One point for each lively downtown, at the hex closest to its busiest center.
+// Of any within a group's reach of each other, only the liveliest counts.
+const { cities } = json('labels.json')
+const placeIndex = new Map(cities.map((c, j) => [c.join(), j]))
+const centers = json('small-towns.json')
+const nearest = new Map()
+for (let i = 0; i < n; i++) {
+  const at = nearest.get(towns[0][i])
+  if (at === undefined || towns[1][i] < towns[1][at]) nearest.set(towns[0][i], i)
+}
+const downtowns = []
+const busiest = centers
+  .map((_, k) => k)
+  .sort((a, b) => centers[b][2] - centers[a][2] || a - b)
+for (const k of busiest) {
+  const [name, state] = centers[k]
+  const i = nearest.get(k)
+  // Outshone by another center close by, so no hex here marks where it is.
+  if (towns[1][i] > 10) continue
+  const home = city[i] === 0xffff ? -1 : city[i] & 0x7fff
+  const place =
+    cities[home]?.join() === `${name},${state}`
+      ? home
+      : placeIndex.get(`${name},${state}`)
+  const [lng, lat] = [xy[2 * i], xy[2 * i + 1]].map((v) => Number(v.toFixed(3)))
+  if (
+    downtowns.every(
+      ([other, x, y]) =>
+        other !== place && milesApart(x, y, lng, lat) > groupMiles,
+    )
+  )
+    downtowns.push([place, lng, lat])
+}
+
 // The opening view: hexes, place names and the finished map for the first preset.
 const floors = needFloors(raw, values)
 const results = presets.map(({ key, settings }) => {
@@ -82,7 +118,7 @@ const results = presets.map(({ key, settings }) => {
   return {
     key,
     ...result,
-    places: topPlaces(result.scores, city, county, xy),
+    places: topPlaces(result.scores, { city, county, xy, downtowns }),
     // Untouched presets don't download the columns these counts come from.
     impact: countImpact([
       ['airport', airportMask(airportTenths, airport)],
@@ -139,6 +175,7 @@ saveJson('grid.json', {
   divisors,
   floors,
   cutoffs: needCutoffs(raw, values),
+  downtowns,
   presets: results.map(({ scores, ...rest }) => rest),
 })
 

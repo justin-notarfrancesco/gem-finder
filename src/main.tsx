@@ -45,6 +45,7 @@ import {
   load,
   locateCell,
   nearbyNames,
+  placeName,
   useColumns,
   type Grid,
 } from './data'
@@ -239,7 +240,7 @@ function App({ g }: { g: Grid }) {
   )
   const readyMade = g.presets.find((p) => p.key === finished)
   const places = useMemo(
-    () => readyMade?.places ?? topPlaces(result.scores, g.city, g.county, g.xy),
+    () => readyMade?.places ?? topPlaces(result.scores, g),
     [g, readyMade, result],
   )
   const impact = useMemo(
@@ -511,24 +512,24 @@ function App({ g }: { g: Grid }) {
             </p>
           )}
           <ol>
-            {places.map(({ i, nearby }, k) => (
-              <li key={i}>
+            {places.map((p, k) => (
+              <li key={p.i}>
                 <button
-                  onClick={() => choose(i, true)}
-                  className={selected === i ? 'chosen' : ''}
+                  onClick={() => choose(p.i, true)}
+                  className={selected === p.i ? 'chosen' : ''}
                 >
                   <span className="rank">{k + 1}</span>
                   <span className="place">
-                    <strong>{label(g, i)}</strong>
+                    <strong>{placeName(g, p)}</strong>
                     <small>
-                      {nearby.length
-                        ? `With ${nearbyNames(g, places[k])}`
-                        : g.city[i] === 0xffff
+                      {p.nearby.length
+                        ? `With ${nearbyNames(g, p)}`
+                        : g.city[p.i] === 0xffff
                           ? 'Outside Census places'
-                          : county(g, i)}
+                          : county(g, p.i)}
                     </small>
                   </span>
-                  <b>{result.scores[i].toFixed(1)}</b>
+                  <b>{result.scores[p.i].toFixed(1)}</b>
                   <ChevronRight size={15} />
                 </button>
               </li>
@@ -607,6 +608,7 @@ function App({ g }: { g: Grid }) {
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
             settings={drawn}
             place={place}
+            entry={places.find((p) => p.i === selected)}
             g={g}
             i={selected}
             result={result}

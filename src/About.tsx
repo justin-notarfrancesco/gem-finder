@@ -42,8 +42,10 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Top 25</h3>
       <p>
-        Each entry shows the best-scoring hex. Hexes near a town count with it,
-        and towns whose best hexes are within {groupMiles} miles share an entry.
+        Each entry shows the best-scoring hex. Hexes near a town count with it.
+        Towns whose best hexes are within {groupMiles} miles of a lively
+        downtown are listed under its name. Elsewhere, towns that close to each
+        other share an entry.
       </p>
       <h3>Only show places</h3>
       <p>
