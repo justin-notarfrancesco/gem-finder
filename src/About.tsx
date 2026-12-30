@@ -24,6 +24,10 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         When a town has no hex center inside it, search shows a shared hex
         that overlaps the town in its county. Hexes can cross boundaries.
       </p>
+      <p>
+        Hexes centered on water are left out even when they include some land,
+        so small gaps can appear along rivers and coasts.
+      </p>
       <h3>Rank places by</h3>
       <p>
         Every preference set to Want or Must have counts toward the Gem score.
