@@ -416,7 +416,6 @@ li button:hover,
 }
 .place .apart {
   color: var(--ink);
-  white-space: normal;
 }
 li b {
   font-size: 0.94rem;

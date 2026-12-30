@@ -47,8 +47,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Towns whose best hexes are within {groupMiles} miles of a lively
         downtown are listed under its name. Elsewhere, towns that close to each
         other share an entry. A note marks the preference where a place most
-        beats the list’s average, and the one where it trails most, when the
-        gap is at least {clearGap} points out of 100.
+        beats or trails the list’s average, when the gap is at least {clearGap}{' '}
+        points out of 100.
       </p>
       <h3>Only show places</h3>
       <p>

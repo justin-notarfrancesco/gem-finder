@@ -97,14 +97,10 @@ const tabs = [
 type Tab = (typeof tabs)[number][0]
 
 function apartText({ stronger, weaker }: Apart = {}) {
-  const text = [
-    stronger === undefined ? '' : `stronger on ${names[stronger].toLowerCase()}`,
-    weaker === undefined ? '' : `weaker on ${names[weaker].toLowerCase()}`,
-  ]
-    .filter(Boolean)
-    .join(', ')
-    .replace('target', 'Target')
-  return text && text[0].toUpperCase() + text.slice(1)
+  const layer = stronger ?? weaker
+  if (layer === undefined) return ''
+  const name = names[layer].toLowerCase().replace('target', 'Target')
+  return `${stronger === undefined ? 'Weaker' : 'Stronger'} on ${name}`
 }
 
 // The settings and open place in the address bar.

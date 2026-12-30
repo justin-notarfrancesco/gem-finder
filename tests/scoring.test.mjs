@@ -1163,11 +1163,11 @@ test('grades use fixed cutoffs on the rounded score, and only A to D have plus a
     assert.equal(grade(score), letter, String(score))
 })
 
-test('places stand apart only on active layers with a clear gap', () => {
+test('places stand apart on the active layer with the widest clear gap', () => {
   const prefs = defaults().map((p, j) => ({ ...p, on: j < 2 }))
   const row = (...start) => names.map((_, j) => start[j] ?? j / 10)
   assert.deepEqual(
-    setsApart([row(0.9, 0.5), row(0.7, 0.7), row(0.8, 0.62)], prefs),
-    [{ stronger: 0, weaker: 1 }, { stronger: 1, weaker: 0 }, {}],
+    setsApart([row(0.9, 0.5), row(0.7, 0.75), row(0.8, 0.6)], prefs),
+    [{ weaker: 1 }, { stronger: 1 }, {}],
   )
 })

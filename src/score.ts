@@ -326,8 +326,8 @@ export function grade(score: number) {
     (within < 30 ? '−' : within >= 70 ? '+' : '')
   )
 }
-// The layer where a listed place most beats the list's average, and the one
-// where it falls furthest behind. Gaps under this many points are too close to
+// The layer where a listed place differs most from the list's average, and
+// whether it is ahead or behind. Gaps under this many points are too close to
 // mention.
 export const clearGap = 5
 export type Apart = { stronger?: number; weaker?: number }
@@ -341,19 +341,13 @@ export function setsApart(
     (j) => rows.reduce((sum, row) => sum + credit(row[j]), 0) / rows.length,
   )
   return rows.map((row) => {
-    const apart: Apart = {}
-    let most = clearGap,
-      least = -clearGap
+    let apart: Apart = {}
+    let most = clearGap
     on.forEach((j, k) => {
       const gap = 100 * (credit(row[j]) - average[k])
-      if (gap >= most) {
-        apart.stronger = j
-        most = gap
-      }
-      if (gap <= least) {
-        apart.weaker = j
-        least = gap
-      }
+      if (Math.abs(gap) < most) return
+      apart = gap > 0 ? { stronger: j } : { weaker: j }
+      most = Math.abs(gap)
     })
     return apart
   })
