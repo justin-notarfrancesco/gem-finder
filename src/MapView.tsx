@@ -25,6 +25,13 @@ import { Grade } from './controls'
 import { ramp, rampAlpha, type Result } from './score'
 import { stateNames, uncovered } from './StateFilter'
 
+const loadOutlines = () => import('./outlines')
+// Every deploy renames this file, so a tab that waited until it zoomed in could find
+// it gone and never draw the hex lines. Fetch it once the basemap is out of the way.
+basemap
+  .catch(() => {})
+  .then(loadOutlines)
+  .catch(() => {})
 // A negative index returns the map to the whole region.
 export type Target = { i: number; zoom?: number; state?: string }
 type Props = {
@@ -395,7 +402,7 @@ export default function MapView({
       draw.current!(result.scores, selection, visible, street)
     if (draw.current) update()
     else
-      import('./outlines').then(
+      loadOutlines().then(
         ({ outlines }) => {
           if (!current) return
           draw.current ??= outlines(map.current!, g)

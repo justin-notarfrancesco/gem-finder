@@ -7,7 +7,7 @@ import type { RGBA } from './score'
 const invisible: RGBA = [0, 0, 0, 0]
 
 // Hex edges at close zoom, and the selected hex. This loads deck.gl, so the map
-// imports it only once there is an outline to draw.
+// imports it separately, after the files it opens with.
 export function outlines(map: MLMap, g: Grid) {
   const overlay = new MapboxOverlay({ interleaved: true, layers: [] })
   map.addControl(overlay)
