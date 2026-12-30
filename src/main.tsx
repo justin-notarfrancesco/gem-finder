@@ -383,7 +383,12 @@ function App({ g }: { g: Grid }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
 
-  const resetAll = () => update(blankChoices)
+  // A new key remounts the states card, closed and with an empty search box.
+  const [resets, countReset] = useState(0)
+  const resetAll = () => {
+    update(blankChoices)
+    countReset((n) => n + 1)
+  }
   return (
     <main
       className={
@@ -505,6 +510,7 @@ function App({ g }: { g: Grid }) {
             <h2>Only show places</h2>
           </div>
           <StateFilter
+            key={resets}
             states={states}
             chosen={choices.states}
             impact={impact.states}
