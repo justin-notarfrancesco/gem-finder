@@ -11,7 +11,8 @@ from pyproj import Transformer
 
 RESOLUTION = 7
 CACHE = Path(".cache")
-OUT = Path("public/data")
+# Source data for the map. scripts/pack.mjs turns it into browser downloads.
+OUT = Path("data")
 CACHE.mkdir(exist_ok=True)
 OUT.mkdir(exist_ok=True, parents=True)
 SOURCES = {

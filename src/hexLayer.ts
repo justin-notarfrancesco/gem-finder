@@ -1,5 +1,6 @@
 import type { CustomLayerInterface } from 'maplibre-gl'
 import type { Grid } from './data'
+import { origin } from './geometry'
 import { ramp } from './score'
 
 // Each instance is a convex H3 cell. Extra slots repeat the last vertex for
@@ -46,9 +47,7 @@ export function hexLayer(g: Grid) {
   const rgba = new Uint8Array(g.n * 4)
   let previous: Float32Array | undefined,
     opacity = 0
-  // Local mercator origin keeps small neighborhood offsets precise at street zoom.
-  const ox = 0.25,
-    oy = 0.375
+  const [ox, oy] = origin
   const layer: CustomLayerInterface = {
     id: 'gem-hexes',
     type: 'custom',
@@ -66,28 +65,11 @@ export function hexLayer(g: Grid) {
       gl.linkProgram(program)
       if (!gl.getProgramParameter(program, gl.LINK_STATUS))
         throw Error(gl.getProgramInfoLog(program)!)
-      const mesh = new Float32Array(16 * g.n)
-      for (let i = 0; i < g.n; i++) {
-        const start = g.starts[i],
-          end = g.starts[i + 1]
-        if (end - start > 8) throw Error('Unexpected H3 corner count')
-        for (let j = 0; j < 8; j++) {
-          const v = Math.min(start + j, end - 1),
-            index = 16 * i + 2 * j
-          const lon = g.xy[i * 2] + g.offsets[v] / g.scale
-          const lat = g.xy[i * 2 + 1] + g.offsets[v + g.starts[g.n]] / g.scale
-          mesh[index] = 0.5 + lon / 360 - ox
-          mesh[index + 1] =
-            0.5 -
-            Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI) -
-            oy
-        }
-      }
       vao = gl.createVertexArray()!
       gl.bindVertexArray(vao)
       geometry = gl.createBuffer()!
       gl.bindBuffer(gl.ARRAY_BUFFER, geometry)
-      gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW)
+      gl.bufferData(gl.ARRAY_BUFFER, g.mesh, gl.STATIC_DRAW)
       for (let j = 0; j < 4; j++) {
         gl.enableVertexAttribArray(j)
         gl.vertexAttribPointer(j, 4, gl.FLOAT, false, 64, j * 16)

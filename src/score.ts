@@ -39,15 +39,25 @@ export function walkPoints(value: number) {
 export function walkCutoff(p: Preference) {
   return p.required ? (p.walkMinimum ?? walkPoints(defaultWalkThreshold)) : 0
 }
+// Closer always scores higher, so each distance limit has a matching score.
+// Checking that score means a Need works without downloading any distances.
+export function needFloors(raw: Float32Array, values: Float32Array) {
+  return needMiles.map((miles, j) => {
+    let floor = Infinity
+    for (let k = j; k < raw.length; k += layerCount)
+      // A negative distance means nothing was found within 100 miles.
+      if (raw[k] >= 0 && raw[k] <= miles && values[k] < floor) floor = values[k]
+    return floor
+  })
+}
 export function belowMinimum(
   value: number,
-  raw: number,
+  floors: number[],
   j: number,
   p: Preference,
 ) {
   if (!p.on || !p.required) return false
-  // A negative distance means nothing was found within 100 miles.
-  if (j < distanceLayers) return raw < 0 || raw > needMiles[j]
+  if (j < distanceLayers) return value < floors[j]
   if (j === livelyLayer) return value <= 0
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
@@ -80,7 +90,7 @@ export type Result = {
   total: number
 }
 export function stateMask(
-  county: Uint16Array,
+  county: ArrayLike<number>,
   counties: [string, string][],
   excluded: Set<string>,
 ) {
@@ -93,7 +103,7 @@ export function stateMask(
 export const airportDefaults = () => ({ enabled: false, miles: 50 })
 
 export function airportMask(
-  tenths: Uint16Array,
+  tenths: ArrayLike<number>,
   radius: ReturnType<typeof airportDefaults>,
   excluded?: Uint8Array,
 ) {
@@ -107,7 +117,7 @@ export function airportMask(
 }
 
 export function calculate(
-  raw: Float32Array,
+  floors: number[],
   values: Float32Array,
   prefs: Preference[],
   excluded?: Uint8Array,
@@ -116,9 +126,7 @@ export function calculate(
     scores = new Float32Array(n)
   const weights = prefs.map((p) => (p.on ? p.weight : 0))
   const total = weights.reduce((a, b) => a + b, 0)
-  const top: number[] = []
   scores.fill(-1)
-  let count = 0
   if (total)
     outer: for (let i = 0; i < n; i++) {
       if (excluded?.[i]) continue
@@ -126,17 +134,36 @@ export function calculate(
       for (let j = 0; j < layerCount; j++) {
         const k = layerCount * i + j
         const value = values[k]
-        if (belowMinimum(value, raw[k], j, prefs[j])) continue outer
+        if (belowMinimum(value, floors, j, prefs[j])) continue outer
         sum += weights[j] * value
       }
       scores[i] = (100 * sum) / total
-      count++
-      if (top.length === 25 && scores[i] <= scores[top[24]]) continue
-      let rank = top.length
-      while (rank > 0 && scores[i] > scores[top[rank - 1]]) rank--
-      top.splice(rank, 0, i)
-      if (top.length > 25) top.pop()
     }
+  return rank(scores, total)
+}
+// The scores with excluded hexes hidden, for when no preference changed.
+export function hide(
+  scores: Float32Array,
+  total: number,
+  excluded?: Uint8Array,
+) {
+  return rank(
+    excluded ? scores.map((v, i) => (excluded[i] ? -1 : v)) : scores,
+    total,
+  )
+}
+function rank(scores: Float32Array, total: number): Result {
+  const top: number[] = []
+  let count = 0
+  for (let i = 0; i < scores.length; i++) {
+    if (scores[i] < 0) continue
+    count++
+    if (top.length === 25 && scores[i] <= scores[top[24]]) continue
+    let rank = top.length
+    while (rank > 0 && scores[i] > scores[top[rank - 1]]) rank--
+    top.splice(rank, 0, i)
+    if (top.length > 25) top.pop()
+  }
   return { scores, top, count, total }
 }
 // Pale rose to deep tourmaline. Lightness falls at every step.

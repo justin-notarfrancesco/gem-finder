@@ -1,0 +1,241 @@
+// The browser's files are packed from data/. These tests read them back the way
+// the app does and compare every hex with the source.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { decodeColumns, encodeColumns } from '../src/columns.ts'
+import { buildGeometry, cellHex, cellNumber, origin } from '../src/geometry.ts'
+import { plan } from '../src/plan.ts'
+import { presets } from '../src/presets.ts'
+import {
+  airportDefaults,
+  calculate,
+  defaults,
+  distanceLayers,
+  hide,
+  layerCount,
+  needMiles,
+  airportMask,
+} from '../src/score.ts'
+import { climateDefaults } from '../src/climate.ts'
+import { quietDefaults, quietMask } from '../src/towns.ts'
+import { urbanDefaults } from '../src/urban.ts'
+import { waterDefaults } from '../src/water.ts'
+
+const read = (folder, name) =>
+  readFileSync(new URL(`../${folder}/${name}`, import.meta.url))
+function unzip(folder, name) {
+  const b = gunzipSync(read(folder, name))
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
+}
+const source = (name) => unzip('data', name)
+const packed = (name) => decodeColumns(unzip('public/data', name + '.bin'))
+const g = JSON.parse(read('public/data', 'grid.json'))
+const { count: n, vertices, scale } = JSON.parse(read('data', 'grid.json'))
+const grid = source('grid.bin')
+const [cells, city, county, opening] = packed('core')
+const raw = new Float32Array(source('raw.bin'))
+const metrics = new Float32Array(source('metrics.bin'))
+const values = new Float32Array(n * layerCount)
+for (let j = 0; j < layerCount; j++)
+  for (let i = 0; i < n; i++) values[i * layerCount + j] = metrics[j * n + i]
+function same(a, b, name) {
+  assert.equal(a.length, b.length, name)
+  for (let i = 0; i < a.length; i++)
+    if (a[i] !== b[i]) assert.fail(`${name}: ${a[i]} is not ${b[i]} at ${i}`)
+}
+const u16 = (buffer, j) => new Uint16Array(buffer, 2 * n * j, n)
+const settings = (change = {}) => ({
+  prefs: defaults(),
+  excluded: new Set(),
+  urban: urbanDefaults(),
+  airport: airportDefaults(),
+  water: waterDefaults(),
+  quiet: quietDefaults(),
+  climate: climateDefaults(),
+  ...change,
+})
+
+test('columns survive packing, including extremes and negative steps', () => {
+  const columns = [[5, 3, 3, 900], [0, 2 ** 32 - 1, 1, 2 ** 31], [], [70000, 0]]
+  for (const codes of [[], [0, 1, 2, 3]])
+    assert.deepEqual(
+      decodeColumns(encodeColumns(columns, codes).buffer).map((c) => [...c]),
+      columns,
+    )
+})
+test('the opening file has every hex, place and county', () => {
+  const ids = new BigUint64Array(grid, 0, n)
+  for (let i = 0; i < n; i++) {
+    const hex = ids[i].toString(16)
+    if (cellHex(cells[i]) !== hex || cellNumber(hex) !== cells[i])
+      assert.fail(hex)
+  }
+  same(city, new Uint16Array(grid, 16 * n, n), 'city')
+  same(county, new Uint16Array(grid, 18 * n, n), 'county')
+})
+test('computed centers and corners match the published H3 geometry', () => {
+  const xy = new Float32Array(grid, 8 * n, 2 * n)
+  const sizes = new Uint8Array(grid, 20 * n, n)
+  const offsets = new Int16Array(source('corners.bin'))
+  const built = buildGeometry(cells)
+  let v = 0
+  for (let i = 0; i < n; i++) {
+    const lon = xy[2 * i],
+      lat = xy[2 * i + 1]
+    if (
+      Math.abs(built.xy[2 * i] - lon) > 1e-5 ||
+      Math.abs(built.xy[2 * i + 1] - lat) > 1e-5
+    )
+      assert.fail(`Center ${i}`)
+    for (let j = 0; j < sizes[i]; j++, v++) {
+      const x = 0.5 + (lon + offsets[v] / scale) / 360 - origin[0]
+      const angle = ((lat + offsets[v + vertices] / scale) * Math.PI) / 180
+      const y = 0.5 - Math.asinh(Math.tan(angle)) / (2 * Math.PI) - origin[1]
+      let nearest = 1
+      for (let k = 16 * i; k < 16 * i + 16; k += 2)
+        nearest = Math.min(
+          nearest,
+          Math.max(
+            Math.abs(built.mesh[k] - x),
+            Math.abs(built.mesh[k + 1] - y),
+          ),
+        )
+      // About 0.4 m.
+      if (nearest > 1e-8) assert.fail(`Corner ${j} of ${i}`)
+    }
+  }
+  assert.equal(v, vertices)
+})
+test('ready-made presets show the same scores, order and count as scoring them', () => {
+  const tenths = new Uint16Array(source('airports.bin'), 0, n)
+  const density = u16(source('small-towns.bin'), 2)
+  presets.forEach(({ key, settings }, k) => {
+    const { prefs, airport, quiet } = settings()
+    const exact = calculate(
+      g.floors,
+      values,
+      prefs,
+      quietMask(density, quiet, airportMask(tenths, airport)),
+    )
+    const { scores, ...rest } = exact
+    const [shown] = k ? packed('preset-' + key) : [opening]
+    assert.deepEqual(g.presets[k], { key, ...rest })
+    for (let i = 0; i < n; i++) {
+      const score = shown[i] ? (shown[i] - 1) / 10 : -1
+      if (score.toFixed(1) !== scores[i].toFixed(1)) assert.fail(`${key} ${i}`)
+    }
+  })
+})
+test('deferred layers and the shared score are exact', () => {
+  for (let j = 0; j < layerCount; j++) {
+    const [column] = packed('layer-' + j)
+    const layer = g.divisors[j]
+      ? Float32Array.from(column, (v) => v / g.divisors[j])
+      : new Float32Array(column.buffer)
+    same(layer, metrics.subarray(j * n, (j + 1) * n), 'layer ' + j)
+  }
+  const scores = new Float32Array(packed('scores')[0].buffer)
+  const mask = Uint8Array.from(county, (c) => c % 3)
+  assert.deepEqual(
+    hide(scores, 21, mask),
+    calculate(g.floors, values, defaults(), mask),
+  )
+})
+test('a distance Need by score keeps exactly the hexes within its miles', () => {
+  for (let j = 0; j < distanceLayers; j++)
+    for (let i = 0; i < n; i++) {
+      const miles = raw[j * n + i]
+      const near = miles >= 0 && miles <= needMiles[j]
+      if (near !== metrics[j * n + i] >= g.floors[j]) assert.fail(`${j} ${i}`)
+    }
+})
+test('deferred filter files match their sources', () => {
+  const water = source('water.bin')
+  ;['ocean', 'great', 1000, 5000, 10000, 'sound'].forEach((name, j) =>
+    same(packed('shore-' + name)[0], u16(water, 2 * j), 'shore ' + name),
+  )
+  same(packed('airport')[0], u16(source('airports.bin'), 0), 'airport')
+  same(packed('density')[0], u16(source('small-towns.bin'), 2), 'density')
+  const climate = source('climate.bin')
+  ;['seas', 'flash', 'heat'].forEach((name, j) =>
+    same(packed('climate-' + name)[0], new Uint8Array(climate, j * n, n), name),
+  )
+  const urban = JSON.parse(new TextDecoder().decode(source('urban.bin')))
+  const [lengths, hexes, owners] = packed('urban')
+  let list = 0,
+    at = 0
+  const next = (expected) => {
+    same(hexes.subarray(at, (at += lengths[list++])), expected, 'urban ' + list)
+  }
+  urban.areas.forEach((a) => next(a.hexes))
+  urban.places.forEach((p, j) => {
+    assert.equal(owners[j], p ? p[0] + 2 : 0)
+    p?.slice(1).forEach(next)
+  })
+  assert.equal(at, hexes.length)
+})
+test('details files hold the source measurements for each of their hexes', () => {
+  const sources = [
+    [raw, Float32Array, layerCount],
+    [metrics, Float32Array, layerCount],
+    [new Uint16Array(source('water.bin')), Uint16Array, 12],
+    [new Uint16Array(source('small-towns.bin')), Uint16Array, 3],
+    [new Uint16Array(source('airports.bin'), 0, n), Uint16Array, 1],
+    [new Uint8Array(source('airports.bin'), 2 * n, n), Uint8Array, 1],
+    [new Uint8Array(source('climate.bin')), Uint8Array, 3],
+  ]
+  for (let start = 0; start < n; start += g.chunk) {
+    const buffer = unzip('public/data', `details/${start / g.chunk}.bin`)
+    const size = Math.min(g.chunk, n - start)
+    let at = 0
+    for (const [column, Type, count] of sources)
+      for (let j = 0; j < count; j++) {
+        const end = at + size * Type.BYTES_PER_ELEMENT
+        same(
+          new Type(buffer.slice(at, end)),
+          column.subarray(j * n + start, j * n + start + size),
+          `details ${start} column ${j}`,
+        )
+        at = end
+      }
+    assert.equal(at, buffer.byteLength)
+  }
+})
+test('only the choices in use are downloaded', () => {
+  assert.deepEqual(plan(settings()).files, [])
+  const town = presets[1].settings()
+  assert.deepEqual(plan(settings(town)).files, ['preset-town'])
+  const ohio = { excluded: new Set(['OH']) }
+  assert.deepEqual(plan(settings(ohio)).files, ['scores'])
+  assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
+    'airport',
+    'density',
+    'layer-5',
+    'layer-7',
+  ])
+  const prefs = defaults()
+  prefs[0].required = true
+  prefs[4].on = false
+  assert.deepEqual(
+    plan(settings({ prefs })).files,
+    [0, 1, 2, 3, 5, 6].map((j) => 'layer-' + j),
+  )
+  const water = {
+    ...waterDefaults(),
+    enabled: true,
+    types: ['inland', 'ocean'],
+  }
+  const climate = { avoid: ['heat'], from: 'high' }
+  assert.deepEqual(plan(settings({ water, climate })).files, [
+    'shore-5000',
+    'shore-ocean',
+    'climate-heat',
+    'scores',
+  ])
+  const urban = { ...urbanDefaults(), mode: 'cities' }
+  assert.deepEqual(plan(settings({ urban })).files, [])
+  urban.cities = [1]
+  assert.deepEqual(plan(settings({ urban })).files, ['urban', 'scores'])
+})

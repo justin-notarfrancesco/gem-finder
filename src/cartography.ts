@@ -3,7 +3,7 @@ import type {
   StyleSpecification,
   LayerSpecification,
 } from 'maplibre-gl'
-import type { Grid } from './data'
+import { loadLocations, type Grid } from './data'
 export const extent: [[number, number], [number, number]] = [
   [-105.1, 24.4],
   [-66.85, 49.5],
@@ -18,7 +18,7 @@ function feature(
 ): LayerSpecification {
   const common = {
     id: kind,
-    source: 'atlas',
+    source: kind === 'roads' ? 'roads' : 'atlas',
     minzoom,
     filter: ['==', 'kind', kind] as ['==', string, string],
   }
@@ -44,14 +44,20 @@ function feature(
     },
   }
 }
+// Both start empty. The map fills in the atlas once it opens, and the roads
+// once it is close enough to show them.
+const empty = {
+  type: 'geojson' as const,
+  data: { type: 'FeatureCollection' as const, features: [] },
+  tolerance: 0.35,
+}
+export const roadsZoom = 5
+export const roadsUrl = location.origin + '/data/roads.geojson'
 export const style: StyleSpecification = {
   version: 8,
   sources: {
-    atlas: {
-      type: 'geojson',
-      data: location.origin + '/data/base.geojson',
-      tolerance: 0.35,
-    },
+    atlas: empty,
+    roads: empty,
     osm: {
       type: 'raster',
       tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
@@ -70,7 +76,7 @@ export const style: StyleSpecification = {
     feature('land', land),
     feature('lakes', water),
     feature('rivers', '#c0ced4', 1, 4.3),
-    feature('roads', '#d9dcd8', 1, 5),
+    feature('roads', '#d9dcd8', 1, roadsZoom),
     {
       id: 'streets',
       type: 'raster',
@@ -292,7 +298,12 @@ export function textOverlay(map: MLMap, canvas: HTMLCanvasElement, g: Grid) {
         if (tier(name) < 60 || pop < Math.pow(2, 7 - z) * 30000) continue
         place(name, x, y, 'city', 12, 550)
       }
-    if (z > 6.5 && z < 9.7) {
+    if (z > 6.5 && z < 9.7 && !g.locations)
+      loadLocations(g).then(
+        () => map.triggerRepaint(),
+        () => {},
+      )
+    if (z > 6.5 && z < 9.7 && g.locations) {
       const b = map.getBounds()
       for (let i = 0; i < g.cities.length; i++) {
         const x = g.locations[2 * i],

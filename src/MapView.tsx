@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map as MLMap, type MapMouseEvent } from 'maplibre-gl'
-import { MapboxOverlay } from '@deck.gl/mapbox'
-import { PolygonLayer, PathLayer } from '@deck.gl/layers'
+import {
+  Map as MLMap,
+  type GeoJSONSource,
+  type MapMouseEvent,
+} from 'maplibre-gl'
 import { latLngToCell } from 'h3-js'
 import {
   Minus,
@@ -15,10 +17,11 @@ import {
   Info,
   PanelLeftOpen,
 } from 'lucide-react'
-import { extent, style, textOverlay } from './cartography'
-import { label, locateCell, ring, type Grid } from './data'
+import { extent, roadsUrl, roadsZoom, style, textOverlay } from './cartography'
+import { basemap, label, locateCell, type Grid } from './data'
 import { hexLayer } from './hexLayer'
-import { palette, type Result, type RGBA } from './score'
+import type { outlines } from './outlines'
+import { palette, type Result } from './score'
 
 // A negative index returns the map to the whole region.
 export type Target = { i: number; zoom?: number }
@@ -161,7 +164,6 @@ function SearchBox({
     </div>
   )
 }
-const invisible: RGBA = [0, 0, 0, 0]
 export default function MapView({
   grid: g,
   result,
@@ -175,8 +177,8 @@ export default function MapView({
 }: Props) {
   const container = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null)
-  const map = useRef<MLMap | null>(null),
-    overlay = useRef<MapboxOverlay | null>(null)
+  const map = useRef<MLMap | null>(null)
+  const draw = useRef<ReturnType<typeof outlines> | null>(null)
   const fills = useRef<ReturnType<typeof hexLayer> | null>(null)
   const [hover, setHover] = useState<{
     i: number
@@ -216,17 +218,28 @@ export default function MapView({
     map.current = m
     m.touchZoomRotate.disableRotation()
     fit(m, 0)
-    const deck = new MapboxOverlay({ interleaved: true, layers: [] })
-    overlay.current = deck
     const clear = textOverlay(m, canvas.current!, g)
     m.on('load', () => {
       fills.current = hexLayer(g)
       m.addLayer(fills.current.layer, 'states')
-      m.addControl(deck)
       setReady(true)
+      basemap.then(
+        (url) => {
+          if (map.current === m)
+            m.getSource<GeoJSONSource>('atlas')!.setData(url)
+        },
+        () => console.warn('The basemap is unavailable.'),
+      )
+      const showRoads = () => {
+        if (m.getZoom() < roadsZoom) return
+        m.off('zoom', showRoads)
+        m.getSource<GeoJSONSource>('roads')!.setData(roadsUrl)
+      }
+      m.on('zoom', showRoads)
+      showRoads()
     })
     const locate = (e: MapMouseEvent) =>
-      locateCell(g, latLngToCell(e.lngLat.lat, e.lngLat.lng, g.res))
+      locateCell(g, latLngToCell(e.lngLat.lat, e.lngLat.lng, g.resolution))
     m.on('mousemove', (e) => {
       const i = locate(e),
         ok = i >= 0
@@ -272,43 +285,13 @@ export default function MapView({
       clear()
       m.remove()
       map.current = null
+      draw.current = null
     }
   }, [g])
   useEffect(() => {
     if (!ready) return
     const scores = result.scores
     fills.current!.update(scores, opacity * (street ? 0.4 : 1))
-    const focus =
-      selection >= 0
-        ? [4, 2].map(
-            (width) =>
-              new PolygonLayer<Float64Array>({
-                id: 'chosen-' + width,
-                data: [ring(g, selection)],
-                getPolygon: (p) => p,
-                positionFormat: 'XY',
-                getLineColor: width === 4 ? [255, 255, 255] : [20, 35, 31],
-                filled: false,
-                lineWidthUnits: 'pixels',
-                getLineWidth: width,
-              }),
-          )
-        : []
-    const boundaries = visible.length
-      ? new PathLayer<number>({
-          id: 'hex-edges',
-          data: visible,
-          positionFormat: 'XY',
-          getPath: (i) => ring(g, i),
-          getWidth: street ? 1.1 : 0.55,
-          widthUnits: 'pixels',
-          getColor: (i) =>
-            scores[i] >= 0 ? [255, 255, 255, street ? 125 : 70] : invisible,
-          updateTriggers: { getColor: [scores, street] },
-          parameters: { depthCompare: 'always', depthWriteEnabled: false },
-        })
-      : null
-    overlay.current!.setProps({ layers: [boundaries, ...focus] })
     const m = map.current!
     m.triggerRepaint()
     if (performance.getEntriesByName('filter-input').length) {
@@ -328,7 +311,26 @@ export default function MapView({
         }
       })
     }
-  }, [g, result, ready, selection, street, opacity, visible])
+  }, [g, result, ready, street, opacity])
+  useEffect(() => {
+    if (!ready || (selection < 0 && !visible.length && !draw.current)) return
+    let current = true
+    const update = () =>
+      draw.current!(result.scores, selection, visible, street)
+    if (draw.current) update()
+    else
+      import('./outlines').then(
+        ({ outlines }) => {
+          if (!current) return
+          draw.current ??= outlines(map.current!, g)
+          update()
+        },
+        () => {},
+      )
+    return () => {
+      current = false
+    }
+  }, [g, result, ready, selection, street, visible])
   useEffect(() => {
     if (!target || !map.current) return
     const { i, zoom } = target

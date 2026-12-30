@@ -40,13 +40,13 @@ import {
   distanceLayers,
   names,
   needCutoffs,
+  needFloors,
   rawText,
   terrainLayer,
   walkCutoff,
   walkabilityLayer,
 } from '../src/score.ts'
-const data = (name) =>
-  readFileSync(new URL('../public/data/' + name, import.meta.url))
+const data = (name) => readFileSync(new URL('../data/' + name, import.meta.url))
 const { count: n, resolution, vertices, scale } = JSON.parse(data('grid.json'))
 const grid = gunzipSync(data('grid.bin'))
 const ids = new BigUint64Array(grid.buffer, grid.byteOffset, n)
@@ -71,6 +71,7 @@ function metrics(name) {
 }
 const raw = metrics('raw.bin')
 const values = metrics('metrics.bin')
+const floors = needFloors(raw, values)
 test('municipal labels and searches stay in state, including Ludlow and downtown Cincinnati', () => {
   const city = new Uint16Array(grid.buffer, grid.byteOffset + 16 * n, n)
   const county = new Uint16Array(grid.buffer, grid.byteOffset + 18 * n, n)
@@ -110,16 +111,16 @@ test('equal weights, disabled layers, zero weight and inclusive must-have thresh
     ...[1, 1, 1, 0.49, 1, 1, 1, 1],
   )
   const p = defaults()
-  assert.equal(calculate(sample, sample, p).scores[0], 50)
+  assert.equal(calculate(floors, sample, p).scores[0], 50)
   p[3].required = true
   p[3].weight = 0
-  const r = calculate(sample, sample, p)
+  const r = calculate(floors, sample, p)
   assert.deepEqual(r.top, [0])
   assert.equal(r.scores[1], -1)
   p[3].on = false
-  assert.equal(calculate(sample, sample, p).count, 2)
+  assert.equal(calculate(floors, sample, p).count, 2)
   p.forEach((o) => (o.weight = 0))
-  assert.equal(calculate(sample, sample, p).count, 0)
+  assert.equal(calculate(floors, sample, p).count, 0)
 })
 test('each H3 center, polygon, and reported extent are consistent', () => {
   const b = grid
@@ -192,7 +193,7 @@ test('Top 25 and rounded points agree with independent totals on real data', () 
   const p = defaults()
   p[2].weight = 5
   p[terrainLayer].required = true
-  const r = calculate(raw, values, p)
+  const r = calculate(floors, values, p)
   const all = Array.from({ length: n }, (_, i) => i).filter(
     (i) => values[layerCount * i + terrainLayer] >= 0.5,
   )
@@ -213,7 +214,7 @@ test('full-grid scoring and ranking under 500 ms', () => {
   for (let i = 0; i < 30; i++) {
     p[i % layerCount].weight = (i + Math.floor(i / layerCount)) % 6
     const a = performance.now()
-    calculate(raw, values, p)
+    calculate(floors, values, p)
     samples.push(performance.now() - a)
   }
   samples.sort((a, b) => a - b)
@@ -243,7 +244,7 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   p.forEach((v, k) => {
     v.on = k === j
   })
-  const only = calculate(raw, values, p)
+  const only = calculate(floors, values, p)
   let eligible = 0,
     covered = 0
   for (let i = 0; i < n; i++) {
@@ -259,7 +260,7 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   assert.ok(covered >= n * 0.99)
   assert.ok(eligible > 0 && eligible < n)
   p[j].required = true
-  const filtered = calculate(raw, values, p)
+  const filtered = calculate(floors, values, p)
   assert.equal(filtered.count, eligible)
   for (let i = 0; i < n; i++)
     assert.equal(filtered.scores[i] >= 0, raw[i * layerCount + j] >= 10.51)
@@ -267,12 +268,12 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   ;[10.509999, 10.51, 10.510001].forEach((index, i) => {
     boundary[i * layerCount + j] = (index - 1) / 19
   })
-  assert.deepEqual(calculate(boundary, boundary, p).top, [2, 1])
+  assert.deepEqual(calculate(floors, boundary, p).top, [2, 1])
   p[0].on = true
   p[j].weight = 0
-  assert.equal(calculate(raw, values, p).count, eligible)
+  assert.equal(calculate(floors, values, p).count, eligible)
   p[j].on = false
-  assert.equal(calculate(raw, values, p).count, n)
+  assert.equal(calculate(floors, values, p).count, n)
   const quality = JSON.parse(data('quality.json'))
   assert.equal(quality.walkability.coveredHexes, covered)
   assert.equal(quality.walkability.missingHexes, n - covered)
@@ -281,9 +282,9 @@ test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
 test('Hilliard and downtown Columbus have distinct fixed-scale scores', () => {
   const p = defaults()
   p.forEach((pref, j) => (pref.on = j === walkabilityLayer))
-  const only = calculate(raw, values, p)
+  const only = calculate(floors, values, p)
   p[walkabilityLayer].required = true
-  const filtered = calculate(raw, values, p)
+  const filtered = calculate(floors, values, p)
   for (const [lat, lon, expected, passes] of [
     [40.034718, -83.15779, '53.4', true],
     [39.962, -83.0, '87.6', true],
@@ -301,12 +302,12 @@ test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
   const p = defaults()
   const walk = p[walkabilityLayer]
   assert.equal(walkCutoff(walk), 0)
-  const before = calculate(raw, values, p)
+  const before = calculate(floors, values, p)
   walk.required = true
   assert.equal(walkCutoff(walk), 50.1)
-  assert.equal(calculate(raw, values, p).scores[dublin], -1)
+  assert.equal(calculate(floors, values, p).scores[dublin], -1)
   walk.walkMinimum = 60
-  const filtered = calculate(raw, values, p)
+  const filtered = calculate(floors, values, p)
   assert.equal(filtered.scores[columbus], before.scores[columbus])
   assert.equal(filtered.scores[dublin], -1)
   const eligible = []
@@ -318,13 +319,13 @@ test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
   eligible.sort((a, b) => before.scores[b] - before.scores[a])
   assert.deepEqual(filtered.top, eligible.slice(0, 25))
   walk.weight = 0
-  assert.equal(calculate(raw, values, p).count, eligible.length)
+  assert.equal(calculate(floors, values, p).count, eligible.length)
   walk.on = false
-  assert.equal(calculate(raw, values, p).count, n)
+  assert.equal(calculate(floors, values, p).count, n)
   walk.on = true
   walk.required = false
   assert.equal(walkCutoff(walk), 0)
-  assert.equal(calculate(raw, values, p).count, n)
+  assert.equal(calculate(floors, values, p).count, n)
   walk.required = true
   assert.equal(walkCutoff(walk), 60)
   for (const [i, score] of [
@@ -332,9 +333,9 @@ test('60+ keeps Columbus and excludes Dublin independently of weight', () => {
     [dublin, 46.9],
   ]) {
     walk.walkMinimum = score
-    assert.ok(calculate(raw, values, p).scores[i] >= 0)
+    assert.ok(calculate(floors, values, p).scores[i] >= 0)
     walk.walkMinimum = Math.round(score * 10 + 1) / 10
-    assert.equal(calculate(raw, values, p).scores[i], -1)
+    assert.equal(calculate(floors, values, p).scores[i], -1)
   }
 })
 
@@ -345,8 +346,8 @@ test('state exclusions use the hex county, stack with walkability and preserve s
   const prefs = defaults()
   prefs[walkabilityLayer].required = true
   prefs[walkabilityLayer].walkMinimum = 60
-  const original = calculate(raw, values, prefs)
-  const filtered = calculate(raw, values, prefs, mask)
+  const original = calculate(floors, values, prefs)
+  const filtered = calculate(floors, values, prefs, mask)
   assert.equal(mask[lookup('Ludlow', 'KY')], 0)
   assert.equal(filtered.scores[lookup('Columbus', 'OH')], -1)
   const included = []
@@ -365,7 +366,7 @@ test('state exclusions use the hex county, stack with walkability and preserve s
   assert.equal(stateMask(county, labels.counties, new Set()), undefined)
   assert.equal(
     calculate(
-      raw,
+      floors,
       values,
       prefs,
       stateMask(
@@ -438,13 +439,13 @@ test('urban exclusions cover neighborhoods across borders while preserving outer
       count,
     )
   }
-  const result = calculate(raw, values, defaults(), mask)
+  const result = calculate(floors, values, defaults(), mask)
   assert.equal(result.count, n - 976)
   assert.equal(result.top.length, 25)
   assert.ok(result.top.every((i) => !mask[i]))
   const prefs = defaults()
   Object.assign(prefs[walkabilityLayer], { required: true, walkMinimum: 60 })
-  const walk = calculate(raw, values, prefs, mask)
+  const walk = calculate(floors, values, prefs, mask)
   assert.equal(walk.count, 5275)
   assert.ok(walk.scores[lookup('Columbus', 'OH')] >= 0)
   assert.equal(walk.scores[lookup('Dublin', 'OH')], -1)
@@ -546,11 +547,11 @@ test('airport radius is optional, inclusive and independent of scores and other 
     [0, 0, 1],
   )
   const mask = airportMask(tenths, radius)
-  const result = calculate(raw, values, defaults(), mask)
+  const result = calculate(floors, values, defaults(), mask)
   assert.equal(result.count, 261381)
   assert.equal(result.top.length, 25)
   assert.ok(result.top.every((i) => tenths[i] <= 500))
-  const full = calculate(raw, values, defaults())
+  const full = calculate(floors, values, defaults())
   assert.ok(
     result.scores.every(
       (score, i) => score === (tenths[i] <= 500 ? full.scores[i] : -1),
@@ -576,7 +577,7 @@ test('airport radius is optional, inclusive and independent of scores and other 
   assert.equal(airportMask(tenths, airportDefaults(), cities), cities)
   const prefs = defaults()
   Object.assign(prefs[walkabilityLayer], { required: true, walkMinimum: 60 })
-  const ranked = calculate(raw, values, prefs, combined)
+  const ranked = calculate(floors, values, prefs, combined)
   assert.equal(ranked.top.length, 25)
   assert.ok(ranked.top.every((i) => !cities[i] && tenths[i] <= 500))
 })
@@ -690,8 +691,8 @@ test('shorelines combine with airport exclusions and preserve rankings by origin
   const combined = waterMask(water, settings, airport)
   assert.deepEqual(airport, original)
   assert.equal(waterMask(water, waterDefaults(), airport), airport)
-  const before = calculate(raw, values, defaults(), airport)
-  const after = calculate(raw, values, defaults(), combined)
+  const before = calculate(floors, values, defaults(), airport)
+  const after = calculate(floors, values, defaults(), combined)
   assert.ok(after.count < before.count)
   assert.equal(after.top.length, 25)
   assert.ok(
@@ -715,7 +716,7 @@ test('Need cutoffs shown in the panel match the places each Need keeps', () => {
   for (let j = 0; j < walkabilityLayer; j++) {
     const p = defaults()
     p[j].required = true
-    const { scores } = calculate(raw, values, p)
+    const { scores } = calculate(floors, values, p)
     for (let i = 0; i < n; i++) {
       const value = raw[i * layerCount + j]
       const near =
@@ -775,7 +776,7 @@ const smallTowns = decodeTowns(
 const preset = (key) => presets.find((p) => p.key === key).settings()
 const run = ({ prefs, airport, quiet }) =>
   calculate(
-    raw,
+    floors,
     values,
     prefs,
     quietMask(smallTowns.density, quiet, airportMask(tenths, airport)),
@@ -805,7 +806,7 @@ test('the small town score names a town in reach and is zero everywhere else', (
   assert.equal(rawText(0, livelyLayer), 'None')
   const p = defaults()
   Object.assign(p[livelyLayer], { on: true, required: true })
-  const { scores } = calculate(raw, values, p)
+  const { scores } = calculate(floors, values, p)
   assert.ok(
     scores.every(
       (score, i) => score >= 0 === raw[i * layerCount + livelyLayer] > 0,
@@ -935,7 +936,7 @@ test('the climate filter is optional, inclusive and keeps other exclusions', () 
   assert.deepEqual([...climateMask(sample, high, before)], [2, 0, 1, 1, 1])
   assert.deepEqual([...before], [2, 0, 0, 0, 0])
   assert.equal(climateMask(sample, climateDefaults(), before), before)
-  const r = calculate(raw, values, defaults(), climateMask(climate, high))
+  const r = calculate(floors, values, defaults(), climateMask(climate, high))
   assert.ok(r.top.every((i) => climate.seas[i] < 5 && climate.flash[i] < 95))
 })
 test('every hidden hex has a reason and every hex on the map has none', () => {
@@ -948,6 +949,7 @@ test('every hidden hex has a reason and every hex on the map has none', () => {
   const off = {
     prefs: defaults(),
     cutoffs: needCutoffs(raw, values),
+    floors,
     nearAvoidedCity: false,
     urban: urbanDefaults(),
     airport: airportDefaults(),
@@ -968,7 +970,7 @@ test('every hidden hex has a reason and every hex on the map has none', () => {
   ]
   for (const [change, mask] of cases) {
     const filters = { ...off, ...change }
-    const { scores } = calculate(raw, values, filters.prefs, mask)
+    const { scores } = calculate(floors, values, filters.prefs, mask)
     for (let i = 0; i < n; i++)
       if (scores[i] < 0 !== reasons(d, filters, i).length > 0)
         assert.fail(`Hex ${i} disagrees for ${JSON.stringify(change)}`)

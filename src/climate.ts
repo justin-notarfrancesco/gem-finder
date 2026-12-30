@@ -1,6 +1,6 @@
 export type RiskKey = 'seas' | 'flash' | 'heat'
 export const riskKeys: RiskKey[] = ['seas', 'flash', 'heat']
-export type Climate = Record<RiskKey, Uint8Array>
+export type Climate = Record<RiskKey, ArrayLike<number>>
 const none = 0xff
 
 export type Risk = {
@@ -79,7 +79,7 @@ export function climateMask(
   excluded?: Uint8Array,
 ) {
   if (!avoid.length) return excluded
-  const mask = excluded?.slice() ?? new Uint8Array(climate.seas.length)
+  const mask = excluded?.slice() ?? new Uint8Array(climate[avoid[0]].length)
   for (const key of avoid) {
     const values = climate[key]
     const limit = risks[key][from]

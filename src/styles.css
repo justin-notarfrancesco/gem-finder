@@ -455,6 +455,7 @@ li svg {
 .legend,
 .credit,
 .notice,
+.updating,
 .hover,
 .display,
 .loading,
@@ -745,6 +746,28 @@ li svg {
   text-align: center;
   padding: 20px;
   min-width: 220px;
+}
+.updating {
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 9px 16px;
+  white-space: nowrap;
+}
+/* Most data arrives quickly, so only mention a wait once it is noticeable. */
+.updating,
+.pending {
+  animation: appear 0.15s 0.25s both;
+}
+.pending {
+  color: var(--sub);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 .notice span {
   color: var(--sub);

@@ -1,38 +1,52 @@
-import { decodeWater, type WaterData } from './water'
-import type { UrbanIndex } from './urban'
+import { useEffect, useState } from 'react'
+import { decodeColumns } from './columns'
+import { buildGeometry, cellNumber, origin } from './geometry'
+import { decodeWater, type WaterData, type WaterDistances } from './water'
+import type { UrbanArea, UrbanIndex } from './urban'
 import { decodeClimate, type Climate } from './climate'
 import { decodeTowns, type SmallTowns } from './towns'
-import { layerCount } from './score'
+import { layerCount, type Result } from './score'
+import { presets, type PresetKey } from './presets'
+import type { ColumnFile } from './plan'
 type Label = [string, string]
 export type Town = [number, string, number, number]
 type Airport = { code: string; name: string }
-export type Grid = {
-  water: WaterData
-  smallTowns: SmallTowns
-  climate: Climate
-  airports: Airport[]
-  airportTenths: Uint16Array
-  nearestAirport: Uint8Array
+type Manifest = {
+  count: number
+  resolution: number
+  // Hexes per details file.
+  chunk: number
+  // What to divide each layer by, or 0 when it holds exact decimals.
+  divisors: number[]
+  floors: number[]
+  cutoffs: number[]
+  presets: { key: PresetKey; top: number[]; count: number; total: number }[]
+}
+export type Grid = Manifest & {
   n: number
-  urban: UrbanIndex
-  res: number
+  cells: Uint32Array
   xy: Float32Array
-  ids: BigUint64Array
+  mesh: Float32Array
+  city: Uint32Array
+  county: Uint32Array
   cities: Label[]
   counties: Label[]
-  city: Uint16Array
-  county: Uint16Array
   towns: Town[]
-  locations: Float32Array
   search: Int32Array
-  starts: Uint32Array
-  offsets: Int16Array
-  scale: number
-  raw: Float32Array
+  // These arrive when something needs them. See plan.ts.
+  results: Partial<Record<PresetKey, Result>>
+  scores?: Float32Array
   values: Float32Array
+  urban?: UrbanIndex
+  airportTenths?: Uint32Array
+  density?: Uint32Array
+  water: WaterDistances
+  climate: Record<keyof Climate, Uint32Array>
+  locations?: Float32Array
+  arrived: Set<ColumnFile>
 }
-async function get(name: string) {
-  const r = await fetch('/data/' + name + '?v=towns-3')
+async function get(name: string, init?: RequestInit) {
+  const r = await fetch('/data/' + name + '?v=split-1', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -43,120 +57,263 @@ async function unpack(name: string) {
     r.body!.pipeThrough(new DecompressionStream('gzip')),
   ).arrayBuffer()
 }
+const columns = (name: string) => unpack(name + '.bin').then(decodeColumns)
+
+// Repeat requests share one download. A failed one can be tried again.
+function once<K, T>(load: (key: K) => Promise<T>) {
+  const started = new Map<K, Promise<T>>()
+  return (key: K) => {
+    let request = started.get(key)
+    if (!request) {
+      request = load(key)
+      started.set(key, request)
+      request.catch(() => started.delete(key))
+    }
+    return request
+  }
+}
+
+// The map's worker reads this from memory, so it can start downloading before
+// there is a map.
+export const basemap = get('base.geojson', { priority: 'low' })
+  .then((r) => r.blob())
+  .then((blob) => URL.createObjectURL(blob))
+basemap.catch(() => {})
+
+// Results store one more than the tenths shown on screen, and 0 for hidden.
+function finished(g: Manifest, key: PresetKey, shown: Uint32Array): Result {
+  const { top, count, total } = g.presets.find((p) => p.key === key)!
+  const scores = Float32Array.from(shown, (v) => (v ? (v - 1) / 10 : -1))
+  return { scores, top, count, total }
+}
+
+export async function load(): Promise<Grid> {
+  const [manifest, core, { cities, counties }, towns, targets] =
+    await Promise.all([
+      get('grid.json').then((r) => r.json() as Promise<Manifest>),
+      columns('core'),
+      get('labels.json').then((r) => r.json()),
+      get('towns.json').then((r) => r.json()),
+      get('search.bin').then((r) => r.arrayBuffer()),
+    ])
+  const n = manifest.count
+  const [cells, city, county, shown] = core
+  if (
+    core.some((column) => column.length !== n) ||
+    targets.byteLength !== 4 * cities.length
+  )
+    throw Error('Dataset mismatch')
+  const { key } = presets[0]
+  const later = () => ({ tenths: new Uint32Array(0) })
+  return {
+    ...manifest,
+    ...buildGeometry(cells),
+    n,
+    cells,
+    city,
+    county,
+    cities,
+    counties,
+    towns,
+    search: new Int32Array(targets),
+    results: { [key]: finished(manifest, key, shown) },
+    values: new Float32Array(n * layerCount),
+    water: {
+      ocean: later(),
+      great: later(),
+      sound: later(),
+      inland: { 1000: later(), 5000: later(), 10000: later() },
+    },
+    climate: {
+      seas: new Uint32Array(0),
+      flash: new Uint32Array(0),
+      heat: new Uint32Array(0),
+    },
+    arrived: new Set(),
+  }
+}
+
+async function urbanIndex(n: number): Promise<UrbanIndex> {
+  const [[lengths, hexes, owners], names] = await Promise.all([
+    columns('urban'),
+    get('urban.json').then(
+      (r) => r.json() as Promise<Omit<UrbanArea, 'hexes'>[]>,
+    ),
+  ])
+  let list = 0,
+    at = 0
+  const next = () => hexes.subarray(at, (at += lengths[list++]))
+  const areas = names.map((area) => ({ ...area, hexes: next() }))
+  const places = Array.from(owners, (owner): UrbanIndex['places'][number] =>
+    owner ? [owner - 2, next(), next(), next(), next()] : null,
+  )
+  if (at !== hexes.length || list !== lengths.length)
+    throw Error('Urban areas mismatch')
+  return { count: n, areas, places }
+}
+
+// Fetch one file and put its data where the scoring and filters look for it.
+async function fetchColumn(g: Grid, file: ColumnFile) {
+  if (file === 'urban') g.urban = await urbanIndex(g.n)
+  else {
+    const [column] = await columns(file)
+    if (column.length !== g.n) throw Error(file + ' mismatch')
+    const [kind, name] = file.split('-')
+    if (kind === 'layer') {
+      const j = Number(name),
+        divisor = g.divisors[j],
+        decimals = new Float32Array(column.buffer)
+      for (let i = 0; i < g.n; i++)
+        g.values[i * layerCount + j] = divisor
+          ? column[i] / divisor
+          : decimals[i]
+    } else if (kind === 'preset') {
+      const key = name as PresetKey
+      g.results[key] = finished(g, key, column)
+    } else if (kind === 'shore') {
+      const { inland, ...open } = g.water
+      const shores: Record<string, { tenths: ArrayLike<number> }> = {
+        ...open,
+        ...inland,
+      }
+      shores[name].tenths = column
+    } else if (kind === 'climate') g.climate[name as keyof Climate] = column
+    else if (kind === 'scores') g.scores = new Float32Array(column.buffer)
+    else if (kind === 'airport') g.airportTenths = column
+    else g.density = column
+  }
+  g.arrived.add(file)
+}
+let grid: Grid
+const loadColumn = once((file: ColumnFile) => fetchColumn(grid, file))
+
+// Loads what the current settings need. Not ready means the map should keep
+// showing the previous settings.
+export function useColumns(g: Grid, files: ColumnFile[]) {
+  grid = g
+  const [, arrived] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const ready = files.every((file) => g.arrived.has(file))
+  const wanted = files.join()
+  useEffect(() => {
+    setFailed(false)
+    if (ready) return
+    let current = true
+    Promise.all(files.map(loadColumn)).then(
+      () => current && arrived((v) => v + 1),
+      () => current && setFailed(true),
+    )
+    return () => {
+      current = false
+    }
+  }, [g, wanted, attempt])
+  return { ready, failed, retry: () => setAttempt((v) => v + 1) }
+}
+
+// Every measurement for the hexes in one details file. Hex i of the grid is
+// row i % chunk here.
+export type Details = {
+  raw: Float32Array
+  values: Float32Array
+  airports: Airport[]
+  airportTenths: Uint16Array
+  nearestAirport: Uint8Array
+  water: WaterData
+  smallTowns: SmallTowns
+  climate: Climate
+}
+const loadNames = once((name: string) => get(name).then((r) => r.json()))
 function layers(buffer: ArrayBuffer, n: number) {
   const column = new Float32Array(buffer)
-  if (column.length !== n * layerCount) throw Error('Layer count mismatch')
   const rows = new Float32Array(column.length)
   for (let j = 0; j < layerCount; j++)
     for (let i = 0; i < n; i++) rows[i * layerCount + j] = column[j * n + i]
   return rows
 }
-export async function load(): Promise<Grid> {
-  const [
-    { count: n, resolution: res, vertices, scale },
-    g,
-    corners,
-    { cities, counties },
-    towns,
-    loc,
-    targets,
-    raw,
-    metrics,
-    urban,
-    airports,
-    airportData,
-    shoreNames,
-    shores,
-    townNames,
-    townData,
-    climateData,
-  ] = await Promise.all([
-    get('grid.json').then((r) => r.json()),
-    unpack('grid.bin'),
-    unpack('corners.bin'),
-    get('labels.json').then((r) => r.json()),
-    get('towns.json').then((r) => r.json()),
-    get('cities.bin').then((r) => r.arrayBuffer()),
-    get('search.bin').then((r) => r.arrayBuffer()),
-    unpack('raw.bin'),
-    unpack('metrics.bin'),
-    unpack('urban.bin').then(
-      (buffer) => JSON.parse(new TextDecoder().decode(buffer)) as UrbanIndex,
-    ),
-    get('airports.json').then((r) => r.json() as Promise<Airport[]>),
-    unpack('airports.bin'),
-    get('water.json').then((r) => r.json() as Promise<string[]>),
-    unpack('water.bin'),
-    get('small-towns.json').then(
-      (r) => r.json() as Promise<SmallTowns['names']>,
-    ),
-    unpack('small-towns.bin'),
-    unpack('climate.bin'),
+const loadDetails = once(async (file: number): Promise<Details> => {
+  const n = Math.min(grid.chunk, grid.n - file * grid.chunk)
+  const [buffer, airports, shoreNames, townNames] = await Promise.all([
+    unpack(`details/${file}.bin`),
+    loadNames('airports.json'),
+    loadNames('water.json'),
+    loadNames('small-towns.json'),
   ])
-  if (
-    airportData.byteLength !== n * 3 ||
-    !airports.length ||
-    urban.count !== n ||
-    urban.places.length !== cities.length ||
-    g.byteLength !== 21 * n ||
-    corners.byteLength !== 4 * vertices ||
-    targets.byteLength !== 4 * cities.length ||
-    loc.byteLength !== 8 * cities.length
-  )
-    throw Error('Dataset mismatch')
-  const sizes = new Uint8Array(g, 20 * n, n)
-  const starts = new Uint32Array(n + 1)
-  for (let i = 0; i < n; i++) starts[i + 1] = starts[i] + sizes[i]
-  if (starts[n] !== vertices) throw Error('Geometry mismatch')
-  return {
-    n,
+  let at = 0
+  const take = (bytesPerHex: number) =>
+    buffer.slice(at, (at += bytesPerHex * n))
+  const details = {
+    raw: layers(take(4 * layerCount), n),
+    values: layers(take(4 * layerCount), n),
+    water: decodeWater(take(24), shoreNames, n),
+    smallTowns: decodeTowns(take(6), townNames, n),
     airports,
-    water: decodeWater(shores, shoreNames, n),
-    smallTowns: decodeTowns(townData, townNames, n),
-    climate: decodeClimate(climateData, n),
-    airportTenths: new Uint16Array(airportData, 0, n),
-    nearestAirport: new Uint8Array(airportData, 2 * n, n),
-    urban,
-    res,
-    scale,
-    starts,
-    cities,
-    counties,
-    towns,
-    offsets: new Int16Array(corners),
-    ids: new BigUint64Array(g, 0, n),
-    xy: new Float32Array(g, 8 * n, 2 * n),
-    city: new Uint16Array(g, 16 * n, n),
-    county: new Uint16Array(g, 18 * n, n),
-    locations: new Float32Array(loc),
-    search: new Int32Array(targets),
-    raw: layers(raw, n),
-    values: layers(metrics, n),
+    airportTenths: new Uint16Array(take(2)),
+    nearestAirport: new Uint8Array(take(1)),
+    climate: decodeClimate(take(3), n),
   }
+  if (at !== buffer.byteLength) throw Error('Details mismatch')
+  return details
+})
+export function useDetails(g: Grid, i: number) {
+  grid = g
+  const [details, setDetails] = useState<Details>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const file = Math.floor(i / g.chunk)
+  useEffect(() => {
+    let current = true
+    setFailed(false)
+    loadDetails(file).then(
+      (d) => current && setDetails(d),
+      () => current && setFailed(true),
+    )
+    return () => {
+      current = false
+    }
+  }, [file, attempt])
+  return { details, failed, retry: () => setAttempt((v) => v + 1) }
 }
 
-// H3 IDs are sorted. Binary search avoids keeping a second, string-keyed grid.
+// Town centers only label the map once it is zoomed in.
+export const loadLocations = once(async (g: Grid) => {
+  const buffer = await get('cities.bin').then((r) => r.arrayBuffer())
+  if (buffer.byteLength !== 8 * g.cities.length)
+    throw Error('Town centers mismatch')
+  g.locations = new Float32Array(buffer)
+})
+
+// Cell numbers sort the same way as H3 IDs, so a binary search finds them.
 export function locateCell(g: Grid, hex: string) {
-  const id = BigInt('0x' + hex)
+  const cell = cellNumber(hex)
   let left = 0,
     right = g.n
   while (left < right) {
     const i = (left + right) >>> 1
-    if (g.ids[i] < id) left = i + 1
+    if (g.cells[i] < cell) left = i + 1
     else right = i
   }
-  return g.ids[left] === id ? left : -1
+  return g.cells[left] === cell ? left : -1
 }
 
 // Only allocate closed polygon paths for the visible outlines and selection.
 export function ring(g: Grid, i: number) {
-  const start = g.starts[i],
-    count = g.starts[i + 1] - start
+  const corners = g.mesh.subarray(16 * i, 16 * i + 16)
+  let count = 8
+  // Cells with fewer than eight corners repeat the last one.
+  while (
+    corners[2 * count - 2] === corners[2 * count - 4] &&
+    corners[2 * count - 1] === corners[2 * count - 3]
+  )
+    count--
   const points = new Float64Array((count + 1) * 2)
   for (let j = 0; j <= count; j++) {
-    const v = start + (j % count)
-    points[j * 2] = g.xy[i * 2] + g.offsets[v] / g.scale
-    points[j * 2 + 1] = g.xy[i * 2 + 1] + g.offsets[v + g.starts[g.n]] / g.scale
+    const v = 2 * (j % count)
+    points[j * 2] = (corners[v] + origin[0] - 0.5) * 360
+    points[j * 2 + 1] =
+      (Math.atan(Math.sinh((0.5 - corners[v + 1] - origin[1]) * 2 * Math.PI)) *
+        180) /
+      Math.PI
   }
   return points
 }

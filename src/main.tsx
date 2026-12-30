@@ -39,13 +39,23 @@ import {
   walkabilityLayer,
   livelyLayer,
   townMiles,
-  needCutoffs,
+  hide,
   rawText,
   contributions,
   type Preference,
   type Result,
 } from './score'
-import { load, type Grid, label, county } from './data'
+import {
+  load,
+  type Details,
+  type Grid,
+  label,
+  county,
+  useColumns,
+  useDetails,
+} from './data'
+import { cellHex } from './geometry'
+import { plan, type Settings } from './plan'
 import PreferenceRow, { descriptions } from './Preferences'
 import StateFilter, { stateNames } from './StateFilter'
 import AirportFilter from './AirportFilter'
@@ -81,76 +91,24 @@ import { exclusions, urbanDefaults, type UrbanSettings } from './urban'
 import { reasons } from './reasons'
 import MapView, { type Target } from './MapView'
 
-function Detail({
-  excludedState,
-  excludedUrban,
-  urban,
-  airportRadius,
-  water,
-  quiet,
-  climate,
-  place,
-  g,
-  i,
-  prefs,
-  cutoffs,
-  result,
-  close,
-}: {
+type HexProps = {
   excludedState: boolean
   excludedUrban: boolean
-  urban: UrbanSettings
-  airportRadius: ReturnType<typeof airportDefaults>
-  water: WaterSettings
-  quiet: QuietSettings
-  climate: ClimateSettings
-  place: number
+  // The settings the map is showing.
+  settings: Settings
   g: Grid
   i: number
-  prefs: Preference[]
-  cutoffs: number[]
   result: Result
-  close: () => void
-}) {
-  const airport = g.airports[g.nearestAirport[i]]
-  const airportMiles = g.airportTenths[i] / 10
-  const missesAirport =
-    airportRadius.enabled && airportMiles > airportRadius.miles
-  const shore = closestShore(g.water, water, i)
-  const missesWater = water.enabled && shore.miles > water.miles
-  const town = townNear(g.smallTowns, i)
-  const missesTown =
-    prefs[livelyLayer].on && prefs[livelyLayer].required && !town
-  const climateMisses = missesClimate(g.climate, climate, i)
-  const density = densityAt(g.smallTowns, i)
-  const missesQuiet =
-    quiet.enabled && (density === undefined || density > quiet.people)
+}
+function Detail({
+  place,
+  close,
+  ...hex
+}: HexProps & { place: number; close: () => void }) {
+  const { g, i } = hex
+  const { details, failed, retry } = useDetails(g, i)
   const shared = place >= 0 && place !== g.city[i]
-  const score = result.scores[i]
-  const pts = contributions(g.values, i, prefs, result.total, score)
-  const walk = prefs[walkabilityLayer]
-  const k = i * layerCount + walkabilityLayer
-  const missesWalk = belowMinimum(g.values[k], g.raw[k], walkabilityLayer, walk)
-  const why =
-    score < 0
-      ? reasons(
-          g,
-          {
-            prefs,
-            cutoffs,
-            hiddenState: excludedState
-              ? stateNames[g.counties[g.county[i]][1]]
-              : undefined,
-            nearAvoidedCity: excludedUrban,
-            urban,
-            airport: airportRadius,
-            water,
-            quiet,
-            climate,
-          },
-          i,
-        )
-      : []
+  const score = hex.result.scores[i]
   return (
     <aside className="details floating" aria-label="Hex details">
       <div className="row detail-top">
@@ -178,6 +136,86 @@ function Detail({
           <b>{score >= 0 ? score.toFixed(1) : '—'}</b> / 100
         </div>
       </div>
+      {details ? (
+        <Facts {...hex} d={details} />
+      ) : (
+        <p className="pending" role="status">
+          {failed ? (
+            <>
+              Couldn’t load the details.{' '}
+              <button className="link" onClick={retry}>
+                Try again
+              </button>
+            </>
+          ) : (
+            'Loading details…'
+          )}
+        </p>
+      )}
+      <div className="detail-id">H3 · {cellHex(g.cells[i])}</div>
+    </aside>
+  )
+}
+// Everything about a hex that comes from its details file.
+function Facts({
+  excludedState,
+  excludedUrban,
+  settings,
+  g,
+  i,
+  result,
+  d,
+}: HexProps & { d: Details }) {
+  const {
+    prefs,
+    urban,
+    airport: airportRadius,
+    water,
+    quiet,
+    climate,
+  } = settings
+  const row = i % g.chunk
+  const airport = d.airports[d.nearestAirport[row]]
+  const airportMiles = d.airportTenths[row] / 10
+  const missesAirport =
+    airportRadius.enabled && airportMiles > airportRadius.miles
+  const shore = closestShore(d.water, water, row)
+  const missesWater = water.enabled && shore.miles > water.miles
+  const town = townNear(d.smallTowns, row)
+  const missesTown =
+    prefs[livelyLayer].on && prefs[livelyLayer].required && !town
+  const climateMisses = missesClimate(d.climate, climate, row)
+  const density = densityAt(d.smallTowns, row)
+  const missesQuiet =
+    quiet.enabled && (density === undefined || density > quiet.people)
+  const score = result.scores[i]
+  const pts = contributions(d.values, row, prefs, result.total, score)
+  const walk = prefs[walkabilityLayer]
+  const k = row * layerCount + walkabilityLayer
+  const missesWalk = belowMinimum(d.values[k], g.floors, walkabilityLayer, walk)
+  const why =
+    score < 0
+      ? reasons(
+          d,
+          {
+            prefs,
+            cutoffs: g.cutoffs,
+            floors: g.floors,
+            hiddenState: excludedState
+              ? stateNames[g.counties[g.county[i]][1]]
+              : undefined,
+            nearAvoidedCity: excludedUrban,
+            urban,
+            airport: airportRadius,
+            water,
+            quiet,
+            climate,
+          },
+          row,
+        )
+      : []
+  return (
+    <>
       {score < 0 && (
         <div className="excluded">
           <strong>
@@ -203,9 +241,9 @@ function Detail({
           Walkability
         </span>
         <strong>
-          {g.raw[k] < 0
+          {d.raw[k] < 0
             ? 'No data'
-            : `${walkPoints(g.values[k]).toFixed(1)} / 100`}
+            : `${walkPoints(d.values[k]).toFixed(1)} / 100`}
         </strong>
       </div>
       <div
@@ -278,9 +316,9 @@ function Detail({
           <div key={key}>
             <div className={climateMisses.includes(key) ? 'row miss' : 'row'}>
               <span>{risks[key].title}</span>
-              <strong>{riskLevel(g.climate, key, i)}</strong>
+              <strong>{riskLevel(d.climate, key, row)}</strong>
             </div>
-            <p>{risks[key].text(g.climate[key][i])}</p>
+            <p>{risks[key].text(d.climate[key][row])}</p>
           </div>
         ))}
       </div>
@@ -298,12 +336,12 @@ function Detail({
             title={descriptions[j]}
           >
             <span>{names[j]}</span>
-            <span>{rawText(g.raw[i * layerCount + j], j)}</span>
+            <span>{rawText(d.raw[row * layerCount + j], j)}</span>
             <span
               className={
                 belowMinimum(
-                  g.values[i * layerCount + j],
-                  g.raw[i * layerCount + j],
+                  d.values[row * layerCount + j],
+                  g.floors,
                   j,
                   prefs[j],
                 )
@@ -311,14 +349,13 @@ function Detail({
                   : ''
               }
             >
-              {g.values[i * layerCount + j].toFixed(3)}
+              {d.values[row * layerCount + j].toFixed(3)}
             </span>
             <b>{!prefs[j].on ? 'Off' : pts[j].toFixed(1)}</b>
           </div>
         ))}
       </div>
-      <div className="detail-id">H3 · {g.ids[i].toString(16)}</div>
-    </aside>
+    </>
   )
 }
 function About({ g, close }: { g: Grid; close: () => void }) {
@@ -393,10 +430,11 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         <h3>Near water</h3>
         <p>
           Pick any mix of the Atlantic and Gulf coasts, the Great Lakes, bays,
-          sounds and wide rivers, and inland lakes and reservoirs. A hex qualifies when its center is within
-          your radius of at least one selected shoreline. The minimum size
-          applies only to inland water. When the filter is off, details show the
-          nearest of all four categories with a 5,000-acre minimum.
+          sounds and wide rivers, and inland lakes and reservoirs. A hex
+          qualifies when its center is within your radius of at least one
+          selected shoreline. The minimum size applies only to inland water.
+          When the filter is off, details show the nearest of all four
+          categories with a 5,000-acre minimum.
         </p>
         <p>
           Distances use approximate US shorelines and are rounded to 0.1 mile.
@@ -420,15 +458,14 @@ function About({ g, close }: { g: Grid; close: () => void }) {
         <p>
           A lively small town has a cluster of independent cafés, bookstores,
           galleries, museums, theaters, music and gift shops, markets, makers
-          and similar spots,
-          and no more than 100,000 people within seven miles. Its strength
-          averages three things: how many of these spots it has for its
-          population, how many in all, and how many are arts and culture spots
-          of different kinds. That keeps tiny towns with a few shops below real
-          hubs. The score fades
-          to zero {townMiles} miles away. Details name the town that gives a hex
-          its best score, which may not be the nearest. Mapping is uneven, so
-          some lively towns are missing, and gaps of a point or so mean little.
+          and similar spots, and no more than 100,000 people within seven miles.
+          Its strength averages three things: how many of these spots it has for
+          its population, how many in all, and how many are arts and culture
+          spots of different kinds. That keeps tiny towns with a few shops below
+          real hubs. The score fades to zero {townMiles} miles away. Details
+          name the town that gives a hex its best score, which may not be the
+          nearest. Mapping is uneven, so some lively towns are missing, and gaps
+          of a point or so mean little.
         </p>
         <p>
           Quiet surroundings limits residents per square mile, averaged from the
@@ -488,7 +525,7 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           means no matching location in the data.
         </p>
         <p>
-          H3 resolution {g.res} ·{' '}
+          H3 resolution {g.resolution} ·{' '}
           <a href="https://github.com/evansiroky/timezone-boundary-builder">
             Time zone boundaries
           </a>{' '}
@@ -558,39 +595,65 @@ function App({ g }: { g: Grid }) {
       ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
     [g],
   )
-  const cutoffs = useMemo(() => needCutoffs(g.raw, g.values), [g])
   const [urban, setUrban] = useState(urbanDefaults)
   const [airportRadius, setAirportRadius] = useState(airportDefaults)
   const [water, setWater] = useState(waterDefaults)
   const [quiet, setQuiet] = useState(quietDefaults)
   const [climate, setClimate] = useState(climateDefaults)
+  const settings = useMemo<Settings>(
+    () => ({
+      prefs,
+      excluded,
+      urban,
+      airport: airportRadius,
+      water,
+      quiet,
+      climate,
+    }),
+    [prefs, excluded, urban, airportRadius, water, quiet, climate],
+  )
+  // The map keeps its last settings until the data for new ones arrives.
+  const { ready, failed, retry } = useColumns(
+    g,
+    useMemo(() => plan(settings).files, [settings]),
+  )
+  const [shown, show] = useState(settings)
+  if (ready && shown !== settings) show(settings)
+  const { preset: finished, scored } = useMemo(() => plan(shown), [shown])
   const stateFlags = useMemo(
-    () => stateMask(g.county, g.counties, excluded),
-    [g, excluded],
+    () => stateMask(g.county, g.counties, shown.excluded),
+    [g, shown.excluded],
   )
   const mask = useMemo(
-    () => exclusions(g.urban, urban, stateFlags),
-    [g, urban, stateFlags],
+    () => (g.urban ? exclusions(g.urban, shown.urban, stateFlags) : stateFlags),
+    [g, shown.urban, stateFlags],
   )
-  const airportFlags = useMemo(
-    () => airportMask(g.airportTenths, airportRadius, mask),
-    [g, airportRadius, mask],
-  )
-  const waterFlags = useMemo(
-    () => waterMask(g.water, water, airportFlags),
-    [g, water, airportFlags],
-  )
-  const quietFlags = useMemo(
-    () => quietMask(g.smallTowns.density, quiet, waterFlags),
-    [g, quiet, waterFlags],
-  )
-  const filtered = useMemo(
-    () => climateMask(g.climate, climate, quietFlags),
-    [g, climate, quietFlags],
-  )
+  // A finished preset already accounts for its own airport and quiet filters.
+  const filtered = useMemo(() => {
+    if (finished) return undefined
+    let flags = mask
+    if (g.airportTenths)
+      flags = airportMask(g.airportTenths, shown.airport, flags)
+    flags = waterMask(g.water, shown.water, flags)
+    if (g.density) flags = quietMask(g.density, shown.quiet, flags)
+    return climateMask(g.climate, shown.climate, flags)
+  }, [
+    g,
+    finished,
+    mask,
+    shown.airport,
+    shown.water,
+    shown.quiet,
+    shown.climate,
+  ])
   const result = useMemo(
-    () => calculate(g.raw, g.values, prefs, filtered),
-    [g, prefs, filtered],
+    () =>
+      finished
+        ? g.results[finished]!
+        : scored
+          ? hide(g.scores!, g.results.metroburb!.total, filtered)
+          : calculate(g.floors, g.values, shown.prefs, filtered),
+    [g, finished, scored, shown.prefs, filtered],
   )
   function reset() {
     setPrefs(defaults())
@@ -706,7 +769,7 @@ function App({ g }: { g: Grid }) {
                   key={j}
                   j={j}
                   p={prefs[j]}
-                  cutoff={cutoffs[j]}
+                  cutoff={g.cutoffs[j]}
                   change={(v) => change(j, v)}
                 />
               ))}
@@ -758,8 +821,18 @@ function App({ g }: { g: Grid }) {
           <div>
             <div className="count">
               <Hexagon size={17} />
-              <strong>{result.count.toLocaleString('en-US')}</strong> places
-              match
+              {ready ? (
+                <>
+                  <strong>{result.count.toLocaleString('en-US')}</strong> places
+                  match
+                </>
+              ) : failed ? (
+                <button className="link" onClick={retry}>
+                  Couldn’t update. Try again
+                </button>
+              ) : (
+                'Updating the map…'
+              )}
             </div>
             <p>in the US Eastern and Central time zones</p>
           </div>
@@ -790,21 +863,29 @@ function App({ g }: { g: Grid }) {
             key={selected}
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
-            urban={urban}
-            airportRadius={airportRadius}
-            water={water}
-            quiet={quiet}
-            climate={climate}
+            settings={shown}
             place={place}
             g={g}
             i={selected}
-            prefs={prefs}
-            cutoffs={cutoffs}
             result={result}
             close={closeDetails}
           />
         )}
-        {!result.count && (
+        {!ready && (
+          <div className="updating floating" role="status">
+            {failed ? (
+              <>
+                Couldn’t load the data for that choice.
+                <button className="link" onClick={retry}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              'Updating the map…'
+            )}
+          </div>
+        )}
+        {ready && !result.count && (
           <div className="notice floating">
             <strong>
               {result.total ? 'No matching places' : 'No preferences selected'}

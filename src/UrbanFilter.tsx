@@ -46,7 +46,7 @@ export default function UrbanFilter({
     if (!term) return []
     const matches: number[] = []
     for (let j = 0; j < g.cities.length; j++) {
-      if (!g.urban.places[j] || cities.includes(j)) continue
+      if (g.search[j] < 0 || cities.includes(j)) continue
       if (normalize(g.cities[j].join(' ')).startsWith(term)) matches.push(j)
     }
     return matches
@@ -67,7 +67,7 @@ export default function UrbanFilter({
           : cities.length + ' cities'
   const active = mode === 'population' || (mode === 'cities' && !!cities.length)
   const isRural =
-    mode === 'cities' && cities.some((j) => g.urban.places[j]?.[0] === -1)
+    mode === 'cities' && cities.some((j) => g.urban?.places[j]?.[0] === -1)
   return (
     <FilterCard
       icon={Building2}
@@ -172,6 +172,7 @@ export default function UrbanFilter({
             ? 'Hides each city and all of its suburbs, even across state lines.'
             : `Hides each city and its suburbs within ${distance} miles, even across state lines.`}
         {mode === 'population' &&
+          g.urban &&
           ` ${g.urban.areas.filter((a) => a.population >= threshold).length} urban areas match (2020 Census).`}
       </p>
       {isRural && (

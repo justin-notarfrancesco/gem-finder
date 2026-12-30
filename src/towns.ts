@@ -39,7 +39,7 @@ export type QuietSettings = ReturnType<typeof quietDefaults>
 
 // Hexes without population data can't be shown to be quiet, so the filter hides them.
 export function quietMask(
-  density: Uint16Array,
+  density: ArrayLike<number>,
   quiet: QuietSettings,
   excluded?: Uint8Array,
 ) {

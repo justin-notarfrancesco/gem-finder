@@ -38,6 +38,8 @@ export type Filters = {
   prefs: Preference[]
   // The raw value each Need requires, from needCutoffs.
   cutoffs: number[]
+  // The score each distance Need requires, from needFloors.
+  floors: number[]
   // The name of the hex's state when the state filter hides it.
   hiddenState?: string
   nearAvoidedCity: boolean
@@ -114,7 +116,7 @@ export function reasons(d: Data, f: Filters, i: number): Reason[] {
   }
   for (const j of displayOrder) {
     const k = i * layerCount + j
-    if (belowMinimum(d.values[k], d.raw[k], j, f.prefs[j]))
+    if (belowMinimum(d.values[k], f.floors, j, f.prefs[j]))
       add(names[j], needMiss(d.raw[k], d.values[k], j, f.prefs[j], f.cutoffs[j]))
   }
   return list

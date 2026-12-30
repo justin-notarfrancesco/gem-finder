@@ -26,14 +26,17 @@ const anyShore: WaterSettings = {
   types: ['ocean', 'great', 'sound', 'inland'],
 }
 
-type Shore = { tenths: Uint16Array; ids: Uint16Array }
-export type WaterData = {
-  names: string[]
-  ocean: Shore
-  great: Shore
-  sound: Shore
-  inland: Record<LakeSize, Shore>
+type Distances = { tenths: ArrayLike<number> }
+type Shore = Distances & { ids: ArrayLike<number> }
+type Shores<T> = {
+  ocean: T
+  great: T
+  sound: T
+  inland: Record<LakeSize, T>
 }
+export type WaterData = Shores<Shore> & { names: string[] }
+// The filter only needs distances. Names come with a hex's details.
+export type WaterDistances = Shores<Distances>
 
 // Each pair of columns stores distance in tenths of a mile, then name index.
 export function decodeWater(
@@ -58,7 +61,7 @@ export function decodeWater(
   }
 }
 
-function selectedShores(data: WaterData, settings: WaterSettings) {
+function selectedShores<T>(data: Shores<T>, settings: WaterSettings) {
   return settings.types.map((type) =>
     type === 'inland' ? data.inland[settings.acres] : data[type],
   )
@@ -75,14 +78,15 @@ export function closestShore(
 }
 
 export function waterMask(
-  data: WaterData,
+  data: WaterDistances,
   settings: WaterSettings,
   excluded?: Uint8Array,
 ) {
   if (!settings.enabled) return excluded
   const limit = settings.miles * 10
   const shores = selectedShores(data, settings)
-  const mask = excluded?.slice() ?? new Uint8Array(data.ocean.tenths.length)
+  const mask =
+    excluded?.slice() ?? new Uint8Array((shores[0] ?? data.ocean).tenths.length)
   outer: for (let i = 0; i < mask.length; i++) {
     for (let j = 0; j < shores.length; j++) {
       if (shores[j].tenths[i] <= limit) continue outer

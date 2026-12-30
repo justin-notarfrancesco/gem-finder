@@ -2,16 +2,16 @@ export type UrbanArea = {
   name: string
   population: number
   anchors: number[]
-  hexes: number[]
+  hexes: ArrayLike<number>
 }
 // The first list covers the place itself. Each additional list extends the
 // previous distance without duplicating its hexes in the download.
 type Place = [
   area: number,
-  core: number[],
-  three: number[],
-  five: number[],
-  ten: number[],
+  core: ArrayLike<number>,
+  three: ArrayLike<number>,
+  five: ArrayLike<number>,
+  ten: ArrayLike<number>,
 ]
 export type UrbanIndex = {
   count: number
@@ -45,8 +45,8 @@ export function exclusions(
     return states
   const mask = states?.slice() ?? new Uint8Array(index.count)
   const { distance } = settings
-  function mark(rows: number[]) {
-    for (const i of rows) mask[i] |= 2
+  function mark(rows: ArrayLike<number>) {
+    for (let k = 0; k < rows.length; k++) mask[rows[k]] |= 2
   }
   function applyCity(j: number) {
     const place = index.places[j]

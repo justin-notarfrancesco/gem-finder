@@ -14,7 +14,7 @@ npm run build
 npm run preview
 ```
 
-Open the URL printed by Vite. Serve the build output over HTTP at the site root. WebGL 2 is required. Zooming to street level requests ordinary map tiles from OpenStreetMap. Regional cartography, fonts, boundaries, search and metrics are bundled. No control in the panel makes a data request. The public hosted copy runs on Vercel at https://gem-finder-green.vercel.app. Pushing to `main` on GitHub deploys it automatically.
+Open the URL printed by Vite. Serve the build output over HTTP at the site root. WebGL 2 is required. Zooming to street level requests ordinary map tiles from OpenStreetMap. Regional cartography, fonts, boundaries, search and metrics are bundled. Filters and preferences request their own data from the same site the first time they are used. The public hosted copy runs on Vercel at https://gem-finder-green.vercel.app. Pushing to `main` on GitHub deploys it automatically.
 
 ## How to use it
 
@@ -52,11 +52,18 @@ The pipeline uses [2024 Census TIGER/Line place and county boundaries](https://w
 
 [Urban exclusions](scripts/urban.py) combine [2020 Census urban area boundaries in TIGER/Line 2024](https://www2.census.gov/geo/tiger/TIGER2024/UAC20/tl_2024_us_uac20.zip) with [Census urban area populations](https://tigerweb.geo.census.gov/tigerwebmain/Files/bas26/tigerweb_bas26_ua_2020_tab20_us.html) and 2024 municipal boundaries. Each place uses the urban area containing its reference point or, if necessary, the one with the largest overlap. Population mode uses the matching named places of each qualifying urban area. A city always excludes hexes centered within its limits and its search hex. Additional hexes must touch that urban area and have their centers within the selected straight-line distance of the city limits. All suburbs removes the distance restriction. For a town outside an urban area, a distance applies in all directions and All suburbs covers just the town. State boundaries do not limit the urban filter.
 
-The condensed lists in `urban.bin` load once. Exclusion changes do not re-rank individual layers or remove amenities. Selecting Asheville, Pittsburgh and Cincinnati at 10 miles hides 976 hexes, including all 23 touching Covington, KY. All suburbs for those same three cities hides 1,529.
+The condensed lists in `urban.bin` load once, when the filter is first used. Exclusion changes do not re-rank individual layers or remove amenities. Selecting Asheville, Pittsburgh and Cincinnati at 10 miles hides 976 hexes, including all 23 touching Covington, KY. All suburbs for those same three cities hides 1,529.
 
 Search prefers a center inside the place nearest its Gazetteer point. Small towns without a center use a shared hex containing the reference point or an intersecting neighbor in the same county. A town without a suitable hex is omitted from search. Ludlow, KY shares a Kenton County cell centered in Bromley. Filtering, distances, counts and scores are always for hexes, including where a hex crosses a municipal boundary. The five-mile amenity counts can still include locations across a river.
 
-The browser downloads gzip-compressed geometry and metric columns, then decodes them locally. The grid stores sorted H3 IDs, center coordinates, place and county indexes, and vertex counts. The high bit of a place index marks a nearby label and 65535 means county only. Search indexes are stored separately. WebGL draws the filled hexes from a fixed geometry buffer so slider changes only upload colors.
+The pipeline writes its full output to `data/`. Before every dev server, test run and build, [the pack script](scripts/pack.mjs) splits it into the files the browser downloads, in the ignored `public/data/`:
+
+- `core.bin` opens the map. It holds each hex's cell number, place, county and the finished score for the Metroburb preset. The high bit of a place index marks a nearby label and 65535 means county only. The browser works out [hex centers and corners](src/geometry.ts) from the cell numbers instead of downloading them.
+- The Small-town gem preset, each preference layer, each kind of shoreline, each climate risk, airports, density and avoided cities have their own files. [The plan](src/plan.ts) lists which ones the current settings need. Until they arrive, the map keeps showing the previous settings.
+- `details/` holds every measurement in groups of 1,024 hexes. Opening a hex loads its group.
+- Roads, town centers and the outline renderer load once the map is zoomed in or a hex is selected.
+
+[Columns](src/columns.ts) store the difference from the previous hex before gzip, without losing precision. `tests/downloads.test.mjs` compares the packed files with the source for every hex. WebGL draws the filled hexes from a fixed geometry buffer so slider changes only upload colors.
 
 The eight columns below are stored as raw measurements in `raw.bin` and normalized scores in `metrics.bin`. Distances use a spherical great-circle model with a mean Earth radius of 3,958.7613 miles. Venues are collected beyond the time zone boundary to prevent artificial edge effects.
 
@@ -114,7 +121,7 @@ npm test
 
 Change only RESOLUTION in [the grid builder](scripts/grid.py) and rerun the pipeline to change the resolution. A finer grid increases memory, build time and browser cost. The pipeline prints the exact count and writes the resolution, vertex count and coordinate scale into the grid manifest. Run from the project root. The ignored cache allows interrupted downloads to resume. To refresh live inputs, move the existing cache aside first. Upstream data and store pages change. Overture rotates old releases, so when a snapshot expires, select a compatible release in the places reader and start with a fresh cache. The bundled files preserve this version independently of upstream availability.
 
-The [quality report](public/data/quality.json) contains counts, raw quartiles, elevation coverage and directory discrepancies. The [acceptance report](public/data/acceptance.json) records reproducible geographic tests. Suburbs use the 8–30 mile ring around each named city and require at least one hex in the top decile of the regional rank of mean grocer and Target percentiles. Rural North Dakota and the Mississippi Delta use the medians across the fixed county samples listed in [the acceptance test](scripts/acceptance.py). Terrain checks use medians within 15 miles of Asheville, 30 miles of Houston, a pair of 45-mile Ozarks samples near Jasper and Eminence, and the full Florida state sample. Walkability checks compare the five-mile core of each named metro against the rural North Dakota sample and verify that its median meets the EPA cutoff and follows the fixed conversion.
+The [quality report](data/quality.json) contains counts, raw quartiles, elevation coverage and directory discrepancies. The [acceptance report](data/acceptance.json) records reproducible geographic tests. Suburbs use the 8–30 mile ring around each named city and require at least one hex in the top decile of the regional rank of mean grocer and Target percentiles. Rural North Dakota and the Mississippi Delta use the medians across the fixed county samples listed in [the acceptance test](scripts/acceptance.py). Terrain checks use medians within 15 miles of Asheville, 30 miles of Houston, a pair of 45-mile Ozarks samples near Jasper and Eminence, and the full Florida state sample. Walkability checks compare the five-mile core of each named metro against the rural North Dakota sample and verify that its median meets the EPA cutoff and follows the fixed conversion.
 
 ## Credits
 
