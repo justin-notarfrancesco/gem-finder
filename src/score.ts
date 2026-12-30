@@ -202,22 +202,25 @@ function rank(scores: Float32Array, total: number): Result {
   }
   return { scores, top, count, total }
 }
-// A lively downtown: its Census place, longitude and latitude.
-export type Downtown = [number, number, number]
-// The best hex in a group of neighboring towns, the lively downtown they share
-// if there is one, and the best hex in each other town. Hexes near a town count
-// with it.
-export type Place = { i: number; downtown?: number; nearby: number[] }
+// A town's score, taken at one hex. Towns close by share the entry.
+export type Place = {
+  town: number
+  i: number
+  score: number
+  // Average terrain credit around the hex, while that layer counts.
+  hills?: number
+  nearby: number[]
+}
 export type Locations = {
   city: ArrayLike<number>
-  county: ArrayLike<number>
   xy: ArrayLike<number>
-  downtowns: Downtown[]
+  // The hex at each town's strongest indie downtown or center, or -1.
+  centers: ArrayLike<number>
+  // The towns with lively small downtowns.
+  downtowns: number[]
 }
-export const placeKey = (city: number, county: number) =>
-  city === 0xffff ? 0x10000 + county : city & 0x7fff
-// Towns whose best hexes are this close to a lively downtown, or to each other,
-// share one entry, so one popular area can't fill the list under several names.
+// Towns this close share one entry, so one popular area can't fill the list
+// under several names.
 export const groupMiles = 5
 // Flat-earth distance, which is accurate at the few miles that matter here.
 export function milesApart(
@@ -230,75 +233,174 @@ export function milesApart(
   const x = (lng - otherLng) * Math.cos(((lat + otherLat) / 2) * radians)
   return Math.hypot(x, lat - otherLat) * radians * 3958.8
 }
-// The closest item in reach, if any.
-function closest<T>(
-  items: Iterable<T>,
-  point: (item: T) => [number, number],
-  [lng, lat]: [number, number],
-) {
-  let found: T | undefined,
-    reach = groupMiles
-  for (const item of items) {
-    const [x, y] = point(item)
-    const away = milesApart(x, y, lng, lat)
-    if (away <= reach) {
-      found = item
-      reach = away
-    }
-  }
-  return found
+// Towns often sit on flat ground below the hills people go there for, so a town
+// gets the average terrain this many miles around it.
+export const hillMiles = 3
+// Hexes sorted into squares wider than hillMiles anywhere on the map, so averaging
+// only checks nine of them. Neither centers nor terrain ever change, so both the
+// squares and the averages are kept.
+type Surroundings = {
+  column: (lng: number) => number
+  row: (lat: number) => number
+  columns: number
+  // Where each square's hexes start in the list.
+  starts: Int32Array
+  hexes: Int32Array
+  averages: Map<number, number>
 }
+const known = new WeakMap<object, Surroundings>()
+function surroundings(xy: ArrayLike<number>) {
+  const found = known.get(xy)
+  if (found) return found
+  const n = xy.length / 2
+  let west = Infinity,
+    south = Infinity,
+    east = -Infinity,
+    north = -Infinity
+  for (let i = 0; i < n; i++) {
+    west = Math.min(west, xy[2 * i])
+    east = Math.max(east, xy[2 * i])
+    south = Math.min(south, xy[2 * i + 1])
+    north = Math.max(north, xy[2 * i + 1])
+  }
+  // An empty square on every side means neighbors always exist.
+  const column = (lng: number) => Math.floor((lng - west) * 10) + 1
+  const row = (lat: number) => Math.floor((lat - south) * 20) + 1
+  const columns = column(east) + 2
+  const square = (i: number) => row(xy[2 * i + 1]) * columns + column(xy[2 * i])
+  const starts = new Int32Array(columns * (row(north) + 2) + 1)
+  for (let i = 0; i < n; i++) starts[square(i) + 1]++
+  for (let k = 1; k < starts.length; k++) starts[k] += starts[k - 1]
+  const next = starts.slice()
+  const hexes = new Int32Array(n)
+  for (let i = 0; i < n; i++) hexes[next[square(i)]++] = i
+  const made = { column, row, columns, starts, hexes, averages: new Map() }
+  known.set(xy, made)
+  return made
+}
+function hillsAround(xy: ArrayLike<number>, values: Float32Array, i: number) {
+  const s = surroundings(xy)
+  const kept = s.averages.get(i)
+  if (kept !== undefined) return kept
+  const lng = xy[2 * i],
+    lat = xy[2 * i + 1]
+  const x = s.column(lng),
+    y = s.row(lat)
+  let sum = 0,
+    count = 0
+  for (let r = y - 1; r <= y + 1; r++)
+    for (
+      let k = s.starts[r * s.columns + x - 1];
+      k < s.starts[r * s.columns + x + 2];
+      k++
+    ) {
+      const j = s.hexes[k]
+      if (milesApart(xy[2 * j], xy[2 * j + 1], lng, lat) > hillMiles) continue
+      sum += credit(values[j * layerCount + terrainLayer])
+      count++
+    }
+  const average = sum / count
+  s.averages.set(i, average)
+  return average
+}
+// The hex each town is scored at: its center, or if that is ruled out, the
+// closest hex left inside the town. -1 if there is none.
+function townHexes(
+  scores: Float32Array,
+  { city, xy, centers }: Locations,
+) {
+  const hexes = Int32Array.from(centers, (i) => (i >= 0 && scores[i] >= 0 ? i : -1))
+  const reach = new Float64Array(centers.length).fill(Infinity)
+  for (let i = 0; i < scores.length; i++) {
+    const town = city[i]
+    // The high bit marks a hex near a town but outside it.
+    if (scores[i] < 0 || town & 0x8000) continue
+    const start = centers[town]
+    if (!(start >= 0) || scores[start] >= 0) continue
+    const away = milesApart(
+      xy[2 * i],
+      xy[2 * i + 1],
+      xy[2 * start],
+      xy[2 * start + 1],
+    )
+    if (away >= reach[town]) continue
+    reach[town] = away
+    hexes[town] = i
+  }
+  return hexes
+}
+// The best towns. Every town is scored the same way, whatever the settings.
 export function topPlaces(
   scores: Float32Array,
-  { city, county, xy, downtowns }: Locations,
+  // Only the terrain layer is read, and only while it counts.
+  values: Float32Array,
+  prefs: Preference[],
+  g: Locations,
   limit = 25,
 ): Place[] {
-  const best = new Map<number, number>()
-  for (let i = 0; i < scores.length; i++) {
-    if (scores[i] < 0) continue
-    const key = placeKey(city[i], county[i])
-    const top = best.get(key)
-    if (top === undefined || scores[i] > scores[top]) best.set(key, i)
-  }
-  const point = (i: number): [number, number] => [xy[2 * i], xy[2 * i + 1]]
-  const own = new Set(downtowns.map(([place]) => place))
-  // Downtowns by tenth of a degree north, about seven miles, so each town only
-  // checks the few that could be in reach.
-  const band = (lat: number) => Math.floor(lat * 10)
-  const bands = new Map<number, Downtown[]>()
-  for (const d of downtowns) {
-    const list = bands.get(band(d[2]))
-    if (list) list.push(d)
-    else bands.set(band(d[2]), [d])
-  }
-  const around = (lat: number) =>
-    [-1, 0, 1].flatMap((step) => bands.get(band(lat) + step) ?? [])
-  const groups: Place[] = []
-  const byDowntown = new Map<number, Place>()
-  const towns = [...best].sort(
-    ([, a], [, b]) => scores[b] - scores[a] || a - b,
-  )
-  for (const [key, i] of towns) {
-    // A town with its own lively downtown stays with it.
-    const downtown = own.has(key)
-      ? key
-      : closest(around(xy[2 * i + 1]), ([, lng, lat]) => [lng, lat], point(i))?.[0]
-    const group =
-      downtown === undefined
-        ? closest(groups, (g) => point(g.i), point(i))
-        : byDowntown.get(downtown)
-    if (group) {
-      if (key !== downtown) group.nearby.push(i)
-    } else if (groups.length < limit) {
-      const added: Place =
-        downtown === undefined
-          ? { i, nearby: [] }
-          : { i, downtown, nearby: key === downtown ? [] : [i] }
-      groups.push(added)
-      if (downtown !== undefined) byDowntown.set(downtown, added)
+  const { xy, downtowns } = g
+  const total = prefs.reduce((sum, p) => sum + (p.on ? p.weight : 0), 0)
+  const terrain = prefs[terrainLayer]
+  const towns: Place[] = []
+  townHexes(scores, g).forEach((i, town) => {
+    if (i < 0) return
+    if (!terrain.on) {
+      towns.push({ town, i, score: scores[i], nearby: [] })
+      return
     }
+    const hills = hillsAround(xy, values, i)
+    const own = credit(values[i * layerCount + terrainLayer])
+    const score = scores[i] + (100 * terrain.weight * (hills - own)) / total
+    towns.push({ town, i, score, hills, nearby: [] })
+  })
+  towns.sort((a, b) => b.score - a.score || a.town - b.town)
+  const closest = (list: Place[], { i }: Place) => {
+    let found: Place | undefined,
+      reach = groupMiles
+    for (const p of list) {
+      const away = milesApart(
+        xy[2 * p.i],
+        xy[2 * p.i + 1],
+        xy[2 * i],
+        xy[2 * i + 1],
+      )
+      if (away > reach) continue
+      found = p
+      reach = away
+    }
+    return found
+  }
+  // While indie towns count, a town leaning on a downtown next door is listed
+  // under it, at the downtown's own score.
+  const lively = new Set(prefs[livelyLayer].on ? downtowns : [])
+  // By tenth of a degree north, about seven miles, so each town only checks the
+  // few that could be in reach.
+  const band = ({ i }: Place) => Math.floor(xy[2 * i + 1] * 10)
+  const bands = new Map<number, Place[]>()
+  for (const p of towns) {
+    if (!lively.has(p.town)) continue
+    const list = bands.get(band(p))
+    if (list) list.push(p)
+    else bands.set(band(p), [p])
+  }
+  const hosts = (p: Place) =>
+    [-1, 0, 1].flatMap((step) => bands.get(band(p) + step) ?? [])
+  const groups: Place[] = []
+  for (const p of towns) {
+    const group = lively.has(p.town)
+      ? undefined
+      : (closest(hosts(p), p) ?? closest(groups, p))
+    if (group) group.nearby.push(p.town)
+    else if (groups.length < limit) groups.push(p)
   }
   return groups
+}
+// A town's score for each layer, given the scores at its hex.
+export function townRow(row: Float32Array, { hills }: Place) {
+  if (hills === undefined) return row
+  const next = row.slice()
+  next[terrainLayer] = hills
+  return next
 }
 // Pale pink to deep tourmaline. Lightness falls at every step. The lowest step
 // is close to the gray of ruled-out land, a trade for more contrast overall.

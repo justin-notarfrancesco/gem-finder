@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { gunzipSync, gzip } from 'node:zlib'
+import { latLngToCell } from 'h3-js'
 import { encodeColumns } from '../src/columns.ts'
 import { cellNumber } from '../src/geometry.ts'
 import { presets } from '../src/presets.ts'
@@ -18,6 +19,7 @@ import {
   needFloors,
   setsApart,
   topPlaces,
+  townRow,
 } from '../src/score.ts'
 import { countImpact, needMasks } from '../src/impact.ts'
 import { quietMask } from '../src/towns.ts'
@@ -77,26 +79,55 @@ const trails = u16(unzip('trails.bin'))
 const climateBytes = unzip('climate.bin')
 const climate = [0, 1, 2].map((j) => new Uint8Array(climateBytes, j * n, n))
 
-// One point for each lively small downtown, busiest first, at the hex closest to its busiest center.
-// Of any within a group's reach of each other, only the liveliest counts.
 const { cities } = json('labels.json')
 const placeIndex = new Map(cities.map((c, j) => [c.join(), j]))
 const { downtowns: spots, ...townFile } = json('small-towns.json')
+// The place with a name, preferring the one a hex belongs to, since a state can
+// have two of the same name.
+function placeAt(name, state, i) {
+  const home = city[i] === 0xffff ? -1 : city[i] & 0x7fff
+  return cities[home]?.join() === `${name},${state}`
+    ? home
+    : placeIndex.get(`${name},${state}`)
+}
+// The hex each place is scored at, or -1: its strongest downtown, or else the one
+// search opens. A city's Census point is the middle of its land, not its downtown.
+const targets = read('search.bin')
+const centers = Array.from(
+  new Int32Array(
+    targets.buffer.slice(targets.byteOffset, targets.byteOffset + targets.length),
+  ),
+)
+const position = new Map(Array.from(ids, (id, i) => [id, i]))
+const strongest = new Map()
+for (const [name, state, , , , lng, lat, strength] of townFile.towns) {
+  const i = position.get(BigInt('0x' + latLngToCell(lat, lng, resolution)))
+  if (i === undefined) continue
+  const place = placeAt(name, state, i)
+  if (place === undefined || strength <= (strongest.get(place) ?? 0)) continue
+  strongest.set(place, strength)
+  centers[place] = i
+}
+// Lively small downtowns, busiest first. Of any within a group's reach of each
+// other, only the liveliest counts.
 const downtowns = []
 for (const [name, state, i] of spots) {
-  const home = city[i] === 0xffff ? -1 : city[i] & 0x7fff
-  const place =
-    cities[home]?.join() === `${name},${state}`
-      ? home
-      : placeIndex.get(`${name},${state}`)
-  const [lng, lat] = [xy[2 * i], xy[2 * i + 1]].map((v) => Number(v.toFixed(3)))
+  const place = placeAt(name, state, i)
+  const k = centers[place]
   if (
+    k >= 0 &&
     downtowns.every(
-      ([other, x, y]) =>
-        other !== place && milesApart(x, y, lng, lat) > groupMiles,
+      (other) =>
+        other !== place &&
+        milesApart(
+          xy[2 * centers[other]],
+          xy[2 * centers[other] + 1],
+          xy[2 * k],
+          xy[2 * k + 1],
+        ) > groupMiles,
     )
   )
-    downtowns.push([place, lng, lat])
+    downtowns.push(place)
 }
 
 // The opening view: hexes, place names and the finished map for the first preset.
@@ -111,13 +142,20 @@ const results = presets.map(({ key, settings }) => {
     airportMask(airportTenths, airport, cities),
   )
   const result = calculate(floors, values, prefs, mask)
-  const places = topPlaces(result.scores, { city, county, xy, downtowns })
+  const places = topPlaces(result.scores, values, prefs, {
+    city,
+    xy,
+    centers,
+    downtowns,
+  })
   return {
     key,
     ...result,
     places,
     apart: setsApart(
-      places.map(({ i }) => values.subarray(i * layerCount, (i + 1) * layerCount)),
+      places.map((p) =>
+        townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
+      ),
       prefs,
     ),
     // Untouched presets don't download the columns these counts come from.
@@ -186,6 +224,7 @@ saveJson('grid.json', {
   presets: results.map(({ scores, ...rest }) => rest),
 })
 
+save('centers.bin', encodeColumns([Uint32Array.from(centers, (i) => i + 1)]))
 save('airport.bin', encodeColumns([airportTenths]))
 saveJson('small-towns.json', townFile)
 save('density.bin', encodeColumns([towns[2]]))

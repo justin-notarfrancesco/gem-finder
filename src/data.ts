@@ -8,8 +8,8 @@ import { decodeTowns, type SmallTowns, type TownFile } from './towns'
 import {
   layerCount,
   setsApart,
+  townRow,
   type Apart,
-  type Downtown,
   type Place,
   type Preference,
   type Result,
@@ -29,7 +29,8 @@ type Manifest = {
   divisors: number[]
   floors: number[][]
   cutoffs: number[]
-  downtowns: Downtown[]
+  // Towns with lively small downtowns.
+  downtowns: number[]
   presets: {
     key: PresetKey
     top: number[]
@@ -52,6 +53,8 @@ export type Grid = Manifest & {
   counties: Label[]
   towns: Town[]
   search: Int32Array
+  // The hex each town is scored at, or -1.
+  centers: Int32Array
   // These arrive when something needs them. See plan.ts.
   results: Partial<Record<PresetKey, Result>>
   scores?: Float32Array
@@ -67,7 +70,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-14', init)
+  const r = await fetch('/data/' + name + '?v=towns-15', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -109,19 +112,21 @@ function finished(g: Manifest, key: PresetKey, shown: Uint32Array): Result {
 }
 
 export async function load(): Promise<Grid> {
-  const [manifest, core, { cities, counties }, towns, targets] =
+  const [manifest, core, { cities, counties }, towns, targets, [centers]] =
     await Promise.all([
       get('grid.json').then((r) => r.json() as Promise<Manifest>),
       columns('core'),
       get('labels.json').then((r) => r.json()),
       get('towns.json').then((r) => r.json()),
       get('search.bin').then((r) => r.arrayBuffer()),
+      columns('centers'),
     ])
   const n = manifest.count
   const [cells, city, county, shown] = core
   if (
     core.some((column) => column.length !== n) ||
-    targets.byteLength !== 4 * cities.length
+    targets.byteLength !== 4 * cities.length ||
+    centers.length !== cities.length
   )
     throw Error('Dataset mismatch')
   const { key } = presets[0]
@@ -137,6 +142,8 @@ export async function load(): Promise<Grid> {
     counties,
     towns,
     search: new Int32Array(targets),
+    // Stored one higher, so 0 can mean none.
+    centers: Int32Array.from(centers, (v) => v - 1),
     results: { [key]: finished(manifest, key, shown) },
     values: new Float32Array(n * layerCount),
     water: {
@@ -356,17 +363,13 @@ export function label(g: Grid, i: number) {
   if (code === 0xffff) return county(g, i)
   return (code & 0x8000 ? 'Near ' : '') + g.cities[code & 0x7fff].join(', ')
 }
-// A Top 25 entry goes by its lively downtown, or else its best hex.
-export const placeName = (g: Grid, { i, downtown }: Place) =>
-  downtown === undefined ? label(g, i) : g.cities[downtown].join(', ')
+export const placeName = (g: Grid, { town }: Place) => g.cities[town].join(', ')
 // The other towns in a Top 25 entry, best first. The state is only worth
 // repeating when it changes.
-export function nearbyNames(g: Grid, { i, nearby }: Place) {
-  const state = g.counties[g.county[i]][1]
+export function nearbyNames(g: Grid, { town, nearby }: Place) {
+  const state = g.cities[town][1]
   const names = nearby.map((j) => {
-    const code = g.city[j]
-    const [name, st] =
-      code === 0xffff ? g.counties[g.county[j]] : g.cities[code & 0x7fff]
+    const [name, st] = g.cities[j]
     return st === state ? name : `${name}, ${st}`
   })
   return names.join(', ')
@@ -388,8 +391,8 @@ export function useApart(
   const known = useMemo(() => {
     if (readyMade || scored) return readyMade
     return setsApart(
-      places.map(({ i }) =>
-        values.subarray(i * layerCount, (i + 1) * layerCount),
+      places.map((p) =>
+        townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
       ),
       prefs,
     )
@@ -399,10 +402,13 @@ export function useApart(
     if (known || !open) return
     let current = true
     Promise.all(
-      places.map(async ({ i }) => {
-        const { values } = await loadDetails(Math.floor(i / g.chunk))
-        const row = i % g.chunk
-        return values.subarray(row * layerCount, (row + 1) * layerCount)
+      places.map(async (p) => {
+        const { values } = await loadDetails(Math.floor(p.i / g.chunk))
+        const row = p.i % g.chunk
+        return townRow(
+          values.subarray(row * layerCount, (row + 1) * layerCount),
+          p,
+        )
       }),
     ).then(
       (rows) =>

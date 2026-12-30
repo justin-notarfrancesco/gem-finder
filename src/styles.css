@@ -722,6 +722,13 @@ li svg {
 .scoreline b {
   font-size: 1.5rem;
 }
+.scoreline p {
+  color: var(--sub);
+  font-size: 0.84rem;
+}
+.scoreline.town + .scoreline {
+  margin-top: -8px;
+}
 .walk-score {
   font-size: 0.9rem;
   margin: -6px 0 8px;

@@ -16,10 +16,12 @@ import {
   farthestNeed,
   hide,
   layerCount,
+  milesApart,
   needMiles,
   airportMask,
   setsApart,
   topPlaces,
+  townRow,
 } from '../src/score.ts'
 import { impactOf } from '../src/impact.ts'
 import { climateDefaults } from '../src/climate.ts'
@@ -40,6 +42,7 @@ const g = JSON.parse(read('public/data', 'grid.json'))
 const { count: n, vertices, scale } = JSON.parse(read('data', 'grid.json'))
 const grid = source('grid.bin')
 const [cells, city, county, opening] = packed('core')
+const centers = Int32Array.from(packed('centers')[0], (v) => v - 1)
 const raw = new Float32Array(source('raw.bin'))
 const metrics = new Float32Array(source('metrics.bin'))
 const values = new Float32Array(n * layerCount)
@@ -118,6 +121,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
   const tenths = new Uint16Array(source('airports.bin'), 0, n)
   const density = u16(source('small-towns.bin'), 2)
   const areas = JSON.parse(new TextDecoder().decode(source('urban.bin')))
+  const xy = new Float32Array(grid, 8 * n, 2 * n)
   presets.forEach(({ key, settings }, k) => {
     const { prefs, airport, quiet, urban = urbanDefaults() } = settings()
     const exact = calculate(
@@ -153,10 +157,10 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
-    const places = topPlaces(scores, {
+    const places = topPlaces(scores, values, prefs, {
       city,
-      county,
-      xy: new Float32Array(grid, 8 * n, 2 * n),
+      xy,
+      centers,
       downtowns: g.downtowns,
     })
     assert.deepEqual(g.presets[k], {
@@ -164,8 +168,8 @@ test('ready-made presets show the same scores, order and count as scoring them',
       ...rest,
       places,
       apart: setsApart(
-        places.map(({ i }) =>
-          values.subarray(i * layerCount, (i + 1) * layerCount),
+        places.map((p) =>
+          townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
         ),
         prefs,
       ),
@@ -177,20 +181,20 @@ test('ready-made presets show the same scores, order and count as scoring them',
     }
   })
 })
-test('Top 25 entries go by their lively downtown, and big cities keep their names', () => {
+test('mountain towns are mostly indie downtowns, and cities are scored downtown', () => {
   const { cities } = JSON.parse(read('data', 'labels.json'))
-  const entries = (key) => g.presets.find((p) => p.key === key).places
   // No town is expected by name, so better data can reorder the list freely.
-  const town = entries('town')
-  const downtowns = town.map((p) => p.downtown).filter((d) => d !== undefined)
-  assert.equal(town.length, 25)
-  assert.ok(downtowns.length >= 20)
-  assert.equal(new Set(downtowns).size, downtowns.length)
-  assert.ok(downtowns.every((d) => cities[d]))
-  const boston = entries('metroburb').find(
-    ({ i }) => cities[city[i] & 0x7fff]?.join(', ') === 'Boston, MA',
-  )
-  assert.equal(boston.downtown, undefined)
+  const { places } = g.presets.find((p) => p.key === 'town')
+  const downtowns = new Set(g.downtowns)
+  assert.equal(places.length, 25)
+  assert.ok(places.filter((p) => downtowns.has(p.town)).length >= 20)
+  assert.equal(new Set(places.map((p) => p.town)).size, 25)
+  assert.equal(centers.length, cities.length)
+  // The middle of Philadelphia's land is miles north of its downtown.
+  const city = cities.findIndex((c) => c.join() === 'Philadelphia,PA')
+  const xy = new Float32Array(grid, 8 * n, 2 * n)
+  const [lng, lat] = xy.subarray(2 * centers[city])
+  assert.ok(milesApart(lng, lat, -75.1652, 39.9526) < 1.5)
 })
 test('deferred layers and the shared score are exact', () => {
   for (let j = 0; j < layerCount; j++) {
@@ -284,6 +288,7 @@ test('only the choices in use are downloaded', () => {
   )
   const ohio = { excluded: new Set(['OH']) }
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])
+  assert.deepEqual(plan(settings(ohio)).later, ['layer-5'])
   assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
     'urban',
     'airport',

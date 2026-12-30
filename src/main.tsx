@@ -77,6 +77,7 @@ import {
   livelyLayer,
   names,
   stateMask,
+  terrainLayer,
   topPlaces,
   type Apart,
   type Preference,
@@ -208,7 +209,7 @@ function App({ g }: { g: Grid }) {
   // The map keeps its last settings until the data for new ones arrives.
   const needed = useMemo(() => plan(settings), [settings])
   const { ready, failed, retry } = useColumns(g, needed.files)
-  useColumns(g, needed.later)
+  const later = useColumns(g, needed.later)
   const [shown, show] = useState(settings)
   // An opening link can need data the map doesn't have yet.
   const [started, start] = useState(ready)
@@ -269,9 +270,14 @@ function App({ g }: { g: Grid }) {
     [g, values, finished, scored, drawn.prefs, filtered],
   )
   const readyMade = g.presets.find((p) => p.key === finished)
+  // The shared score arrives before the terrain its town ranking needs.
+  const rankable =
+    !!readyMade || !scored || g.arrived.has(`layer-${terrainLayer}`)
   const places = useMemo(
-    () => readyMade?.places ?? topPlaces(result.scores, g),
-    [g, readyMade, result],
+    () =>
+      readyMade?.places ??
+      (rankable ? topPlaces(result.scores, values, drawn.prefs, g) : []),
+    [g, readyMade, rankable, result, values, drawn.prefs],
   )
   const apart = useApart(
     g,
@@ -547,8 +553,8 @@ function App({ g }: { g: Grid }) {
         </div>
         <div {...panelProps('top')}>
           <div className="section-title row">
-            <h2>Top {places.length === 25 ? '25 ' : ''}places</h2>
-            <span className="muted">Gem score</span>
+            <h2>Top {places.length === 25 ? '25 ' : ''}towns</h2>
+            <span className="muted">Town score</span>
           </div>
           {places.length > 1 && (
             <p className="section-note">
@@ -557,14 +563,22 @@ function App({ g }: { g: Grid }) {
           )}
           {!places.length && (
             <p className="empty">
-              {result.total
-                ? 'No places match your choices.'
-                : 'Set at least one preference to Want or Must have under Filters to rank places.'}
+              {!rankable ? (
+                later.failed ? (
+                  <button className="link" onClick={later.retry}>
+                    Couldn’t rank the towns. Try again
+                  </button>
+                ) : (
+                  'Ranking towns…'
+                )
+              ) : result.total
+                ? 'No towns match your choices.'
+                : 'Set at least one preference to Want or Must have under Filters to rank towns.'}
             </p>
           )}
           <ol>
             {places.map((p, k) => (
-              <li key={p.i}>
+              <li key={p.town}>
                 <button
                   onClick={() => choose(p.i, true)}
                   className={selected === p.i ? 'chosen' : ''}
@@ -574,15 +588,13 @@ function App({ g }: { g: Grid }) {
                     <small>
                       {p.nearby.length
                         ? `With ${nearbyNames(g, p)}`
-                        : g.city[p.i] === 0xffff
-                          ? 'Outside Census places'
-                          : county(g, p.i)}
+                        : county(g, p.i)}
                     </small>
                     {apartText(apart[k]) && (
                       <small className="apart">{apartText(apart[k])}</small>
                     )}
                   </span>
-                  <Grade score={result.scores[p.i]} />
+                  <Grade score={p.score} />
                   <ChevronRight size={15} />
                 </button>
               </li>

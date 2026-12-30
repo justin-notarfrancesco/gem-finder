@@ -41,7 +41,7 @@ import {
   livelyLayer,
   venueFade,
   names,
-  placeKey,
+  hillMiles,
   rawText,
   terrainLayer,
   townMiles,
@@ -78,7 +78,7 @@ export default function Detail({
   ...hex
 }: HexProps & {
   place: number
-  // The Top 25 entry this hex stands for, if any.
+  // The Top 25 town scored at this hex, if any.
   entry?: Place
   saved: boolean
   save: () => void
@@ -98,11 +98,11 @@ export default function Detail({
     : entry
       ? placeName(g, entry)
       : label(g, i)
-  // An entry can go by its downtown when its best hex is in the next town.
+  // A town's center can share a hex that is mostly in the next town.
   const elsewhere =
     !shared &&
-    entry?.downtown !== undefined &&
-    entry.downtown !== placeKey(g.city[i], g.county[i])
+    entry !== undefined &&
+    entry.town !== (g.city[i] & 0x7fff)
   return (
     <aside className="details floating" aria-label="Place details">
       <div className="row detail-top">
@@ -110,7 +110,7 @@ export default function Detail({
           <h2>{title}</h2>
           <p>
             <MapPin size={14} />
-            {elsewhere ? `Best area: ${label(g, i)}` : county(g, i)}
+            {elsewhere ? `Center is in ${label(g, i)}` : county(g, i)}
           </p>
         </div>
         <button className="icon" aria-label="Close details" onClick={close}>
@@ -131,8 +131,19 @@ export default function Detail({
         </button>
         <CopyLink />
       </div>
+      {entry?.hills !== undefined && (
+        <div className="scoreline town">
+          <div>
+            <strong>Town score</strong>
+            <p>Averages hills within {hillMiles} miles</p>
+          </div>
+          <Grade score={entry.score} />
+        </div>
+      )}
       <div className="scoreline">
-        <strong>Gem score</strong>
+        <strong>
+          {entry?.hills === undefined ? 'Gem score' : 'This area'}
+        </strong>
         <div>
           {score >= 0 ? (
             <Grade score={score} />

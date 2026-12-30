@@ -12,7 +12,15 @@ import {
 import { countImpact } from '../src/impact.ts'
 import { activePreset, citiesFor, presets } from '../src/presets.ts'
 import { urbanDefaults } from '../src/urban.ts'
-import { calculate, defaults, topPlaces, topWeight } from '../src/score.ts'
+import {
+  calculate,
+  defaults,
+  layerCount,
+  livelyLayer,
+  terrainLayer,
+  topPlaces,
+  topWeight,
+} from '../src/score.ts'
 
 const { cities } = JSON.parse(
   readFileSync(new URL('../data/labels.json', import.meta.url)),
@@ -141,67 +149,94 @@ test('impact counts what each filter hides and what only it hides', () => {
     { states: { hides: 2, alone: 1 }, quiet: { hides: 2, alone: 1 } },
   )
 })
-test('each town is listed once, with its best hex', () => {
+// Ranks towns along the equator, where 0.06 degrees is about 4.1 miles.
+function rankTowns(scores, { lngs, on = [0], hills = [], limit, ...towns }) {
+  const values = new Float32Array(scores.length * layerCount)
+  hills.forEach((v, i) => (values[i * layerCount + terrainLayer] = v))
+  return topPlaces(
+    Float32Array.from(scores),
+    values,
+    defaults().map((p, j) => ({ ...p, on: on.includes(j) })),
+    { xy: lngs.flatMap((lng) => [lng, 0]), downtowns: [], ...towns },
+    limit,
+  )
+}
+test('each town is scored at its center, or the closest hex left inside it', () => {
   const near = 0x8000
   assert.deepEqual(
-    topPlaces(
-      Float32Array.of(50, 90, -1, 70, 95, 60),
-      {
-        city: [1, 1 | near, 1, 2, 0xffff, 0xffff],
-        county: [0, 0, 0, 0, 1, 2],
-        xy: [0, 1, 2, 3, 4, 5].flatMap((lng) => [lng, 0]),
-        downtowns: [],
-      },
-    ),
-    [
-      { i: 4, nearby: [] },
-      { i: 1, nearby: [] },
-      { i: 3, nearby: [] },
-      { i: 5, nearby: [] },
-    ],
-  )
-})
-test('towns within five miles share an entry, even once the list is full', () => {
-  // At the equator, 0.06 degrees is about 4.1 miles and 0.08 about 5.5.
-  const places = (limit) =>
-    topPlaces(
-      Float32Array.of(90, 80, 70, 60, 50, 50),
-      {
-        city: [0, 1, 2, 3, 4, 4],
-        county: [0, 0, 0, 0, 0, 0],
-        xy: [0, 0.06, 0.08, 0.13, 1, 1].flatMap((lng) => [lng, 0]),
-        downtowns: [],
-      },
-      limit,
-    )
-  // The third is out of the first's reach, though the second is close to both.
-  // The fourth joins the third.
-  assert.deepEqual(places(), [
-    { i: 0, nearby: [1] },
-    { i: 2, nearby: [3] },
-    { i: 4, nearby: [] },
-  ])
-  assert.deepEqual(places(1), [{ i: 0, nearby: [1] }])
-})
-test('towns near a lively downtown share an entry under its name', () => {
-  // The downtown is town 2. Town 3 is 6.9 miles away from it, and town 4 has
-  // its own downtown even though its best hex is close to town 2.
-  assert.deepEqual(
-    topPlaces(Float32Array.of(90, 80, 70, 60, 50), {
-      city: [0, 1, 2, 3, 4],
-      county: [0, 0, 0, 0, 0],
-      xy: [0, 0.08, 0.04, 0.14, 0.05].flatMap((lng) => [lng, 0]),
-      downtowns: [
-        [2, 0.04, 0],
-        [4, 1, 0],
-      ],
+    rankTowns([50, 90, -1, 70, 80, 99, 95, -1], {
+      // Town 1 is ruled out at its center. Its best hex is farther than another,
+      // and the closest is outside it. Town 2 has nothing left inside.
+      city: [0, 0, 1, 1 | near, 1, 1, 0xffff, 2],
+      lngs: [0, 0.2, 2, 2.01, 2.1, 2.2, 5, 7],
+      centers: [0, 2, 7, -1],
     }),
     [
-      { i: 0, downtown: 2, nearby: [0, 1] },
-      { i: 3, nearby: [] },
-      { i: 4, downtown: 4, nearby: [] },
+      { town: 1, i: 4, score: 80, nearby: [] },
+      { town: 0, i: 0, score: 50, nearby: [] },
     ],
   )
+})
+test('a town gets the average hills around it, only while they count', () => {
+  const towns = {
+    city: [0, 0, 0, 1],
+    // The third hex is over three miles out.
+    lngs: [0, 0.03, 0.06, 1],
+    centers: [0, 3],
+    hills: [0.2, 0.8, 1, 0.4],
+  }
+  const [hilly, flat] = rankTowns([60, 0, 0, 70], {
+    ...towns,
+    on: [0, terrainLayer],
+  })
+  assert.equal(hilly.town, 0)
+  assert.ok(Math.abs(hilly.hills - 0.5) < 1e-6)
+  // Half the weight, so 30 points more terrain adds 15.
+  assert.ok(Math.abs(hilly.score - 75) < 1e-4)
+  assert.equal(flat.score, 70)
+  assert.deepEqual(rankTowns([60, 0, 0, 70], towns), [
+    { town: 1, i: 3, score: 70, nearby: [] },
+    { town: 0, i: 0, score: 60, nearby: [] },
+  ])
+})
+test('towns within five miles share an entry, even once the list is full', () => {
+  const towns = {
+    city: [0, 1, 2, 3, 4],
+    lngs: [0, 0.06, 0.08, 0.13, 1],
+    centers: [0, 1, 2, 3, 4],
+  }
+  const scores = [90, 80, 70, 60, 50]
+  // The third is out of the first's reach, though the second is close to both.
+  // The fourth joins the third.
+  assert.deepEqual(rankTowns(scores, towns), [
+    { town: 0, i: 0, score: 90, nearby: [1] },
+    { town: 2, i: 2, score: 70, nearby: [3] },
+    { town: 4, i: 4, score: 50, nearby: [] },
+  ])
+  assert.deepEqual(rankTowns(scores, { ...towns, limit: 1 }), [
+    { town: 0, i: 0, score: 90, nearby: [1] },
+  ])
+})
+test('a downtown lists its neighbors at its own score while indie towns count', () => {
+  const towns = {
+    city: [0, 1, 2],
+    lngs: [0, 0.04, 0.3],
+    centers: [0, 1, 2],
+    downtowns: [1],
+  }
+  assert.deepEqual(rankTowns([90, 70, 80], { ...towns, on: [livelyLayer] }), [
+    { town: 2, i: 2, score: 80, nearby: [] },
+    { town: 1, i: 1, score: 70, nearby: [0] },
+  ])
+  assert.deepEqual(rankTowns([90, 70, 80], towns), [
+    { town: 0, i: 0, score: 90, nearby: [1] },
+    { town: 2, i: 2, score: 80, nearby: [] },
+  ])
+  // A downtown that is ruled out can't stand for its neighbors.
+  assert.deepEqual(rankTowns([90, -1, 80], { ...towns, on: [livelyLayer] }), [
+    { town: 0, i: 0, score: 90, nearby: [] },
+    { town: 2, i: 2, score: 80, nearby: [] },
+  ])
 })
 test('a preference that matters most counts double', () => {
   const prefs = defaults().map((p, j) => ({ ...p, on: j < 2 }))

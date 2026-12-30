@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { clearGap, enoughVenues, epaMinimum, groupMiles, needMiles, townMiles, venueFade } from './score'
+import { clearGap, enoughVenues, epaMinimum, groupMiles, hillMiles, needMiles, townMiles, venueFade } from './score'
 
 function Author() {
   return (
@@ -43,10 +43,14 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Top 25</h3>
       <p>
-        Each entry shows the best-scoring hex. Hexes near a town count with it.
-        Towns whose best hexes are within {groupMiles} miles of a lively
-        downtown are listed under its name. Elsewhere, towns that close to each
-        other share an entry. A note marks the preference where a place most
+        Each town is scored at its indie downtown, or at its center if it has
+        none. Hilly terrain averages the hexes within {hillMiles} miles, so a
+        town in a valley gets credit for the hills around it. The score can
+        differ from the color of any one hex. If that spot is ruled out, the
+        closest one left in town is used. Towns within {groupMiles} miles of
+        each other share an entry, named for the indie downtown while Indie
+        towns counts, or else for the best one. A note marks the preference
+        where a town most
         beats or trails the list’s average, when the gap is at least {clearGap}{' '}
         points out of 100.
       </p>
