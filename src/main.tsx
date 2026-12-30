@@ -39,7 +39,15 @@ import {
 import ClimateFilter from './ClimateFilter'
 import { climateMask } from './climate'
 import { count } from './controls'
-import { county, label, load, locateCell, useColumns, type Grid } from './data'
+import {
+  county,
+  label,
+  load,
+  locateCell,
+  nearbyNames,
+  useColumns,
+  type Grid,
+} from './data'
 import Detail, { urlDelay } from './Details'
 import { cellHex } from './geometry'
 import { impactOf } from './impact'
@@ -231,7 +239,7 @@ function App({ g }: { g: Grid }) {
   )
   const readyMade = g.presets.find((p) => p.key === finished)
   const places = useMemo(
-    () => readyMade?.places ?? topPlaces(result.scores, g.city, g.county),
+    () => readyMade?.places ?? topPlaces(result.scores, g.city, g.county, g.xy),
     [g, readyMade, result],
   )
   const impact = useMemo(
@@ -503,7 +511,7 @@ function App({ g }: { g: Grid }) {
             </p>
           )}
           <ol>
-            {places.map(({ i, areas }, k) => (
+            {places.map(({ i, areas, nearby }, k) => (
               <li key={i}>
                 <button
                   onClick={() => choose(i, true)}
@@ -518,6 +526,11 @@ function App({ g }: { g: Grid }) {
                         : county(g, i)}
                       {areas > 1 && ` · ${count(areas)} areas`}
                     </small>
+                    {nearby.length > 0 && (
+                      <small className="with">
+                        With {nearbyNames(g, places[k])}
+                      </small>
+                    )}
                   </span>
                   <b>{result.scores[i].toFixed(1)}</b>
                   <ChevronRight size={15} />

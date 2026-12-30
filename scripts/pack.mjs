@@ -52,6 +52,7 @@ const u16 = (buffer) =>
   )
 const grid = unzip('grid.bin')
 const ids = new BigUint64Array(grid, 0, n)
+const xy = new Float32Array(grid, 8 * n, 2 * n)
 const [city, county] = u16(grid.slice(16 * n, 20 * n))
 const rawColumns = new Float32Array(unzip('raw.bin'))
 const valueColumns = new Float32Array(unzip('metrics.bin'))
@@ -81,7 +82,7 @@ const results = presets.map(({ key, settings }) => {
   return {
     key,
     ...result,
-    places: topPlaces(result.scores, city, county),
+    places: topPlaces(result.scores, city, county, xy),
     // Untouched presets don't download the columns these counts come from.
     impact: countImpact([
       ['airport', airportMask(airportTenths, airport)],

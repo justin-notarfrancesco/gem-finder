@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { epaMinimum, needMiles, townMiles } from './score'
+import { epaMinimum, groupMiles, needMiles, townMiles } from './score'
 
 function Author() {
   return (
@@ -42,8 +42,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Top 25</h3>
       <p>
-        Each town appears once, with its best-scoring hex. Hexes near a town
-        count with it.
+        Each entry shows the best-scoring hex. Hexes near a town count with it,
+        and towns whose best hexes are within {groupMiles} miles share an entry.
       </p>
       <h3>Only show places</h3>
       <p>

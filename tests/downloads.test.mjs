@@ -147,7 +147,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
     assert.deepEqual(g.presets[k], {
       key,
       ...rest,
-      places: topPlaces(scores, city, county),
+      places: topPlaces(scores, city, county, new Float32Array(grid, 8 * n, 2 * n)),
       impact,
     })
     for (let i = 0; i < n; i++) {
@@ -242,7 +242,6 @@ test('only the choices in use are downloaded', () => {
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])
   assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
     'airport',
-    'density',
     'layer-5',
     'layer-7',
     'layer-8',

@@ -47,7 +47,7 @@ export const presets: {
   {
     key: 'town',
     title: 'Small-town gem',
-    note: 'Quiet, hilly places near trails, a short drive from a lively, independent downtown.',
+    note: 'Hilly places near trails, in or a short drive from a lively, independent downtown.',
     settings: () => ({
       prefs: defaults().map((p, j) => ({
         ...p,
@@ -55,7 +55,8 @@ export const presets: {
         required: j === livelyLayer,
       })),
       airport: { enabled: true, miles: 120 },
-      quiet: { ...quietDefaults(), enabled: true },
+      // A density limit here would hide the towns themselves.
+      quiet: quietDefaults(),
     }),
   },
   {

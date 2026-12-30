@@ -189,18 +189,30 @@ function rank(scores: Float32Array, total: number): Result {
   }
   return { scores, top, count, total }
 }
-// The best hex in each town and how many of its hexes match. Hexes near a town
-// count with it, so one popular area can't fill the list.
-export type Place = { i: number; areas: number }
+// The best hex among neighboring towns, how many of their hexes match, and the
+// best hex in each of the other towns. Hexes near a town count with it.
+export type Place = { i: number; areas: number; nearby: number[] }
 export const placeKey = (city: number, county: number) =>
   city === 0xffff ? 0x10000 + county : city & 0x7fff
+// Towns whose best hexes are this close share one entry, so one popular area
+// can't fill the list under several names.
+export const groupMiles = 5
+// Flat-earth distance, which is accurate at the few miles that matter here.
+function milesApart(xy: ArrayLike<number>, a: number, b: number) {
+  const radians = Math.PI / 180
+  const y = xy[2 * a + 1] - xy[2 * b + 1]
+  const middle = (xy[2 * a + 1] + xy[2 * b + 1]) / 2
+  const x = (xy[2 * a] - xy[2 * b]) * Math.cos(middle * radians)
+  return Math.hypot(x, y) * radians * 3958.8
+}
 export function topPlaces(
   scores: Float32Array,
   city: ArrayLike<number>,
   county: ArrayLike<number>,
+  xy: ArrayLike<number>,
   limit = 25,
 ): Place[] {
-  const best = new Map<number, Place>()
+  const best = new Map<number, { i: number; areas: number }>()
   for (let i = 0; i < scores.length; i++) {
     if (scores[i] < 0) continue
     const key = placeKey(city[i], county[i])
@@ -211,9 +223,27 @@ export function topPlaces(
       if (scores[i] > scores[place.i]) place.i = i
     }
   }
-  return [...best.values()]
-    .sort((a, b) => scores[b.i] - scores[a.i] || a.i - b.i)
-    .slice(0, limit)
+  const groups: Place[] = []
+  const towns = [...best.values()].sort(
+    (a, b) => scores[b.i] - scores[a.i] || a.i - b.i,
+  )
+  // Each town joins the closest higher-scoring entry in reach or starts its own.
+  for (const { i, areas } of towns) {
+    let closest: Place | undefined,
+      reach = groupMiles
+    for (const group of groups) {
+      const away = milesApart(xy, group.i, i)
+      if (away <= reach) {
+        closest = group
+        reach = away
+      }
+    }
+    if (closest) {
+      closest.areas += areas
+      closest.nearby.push(i)
+    } else if (groups.length < limit) groups.push({ i, areas, nearby: [] })
+  }
+  return groups
 }
 // Pale pink to deep tourmaline. Lightness falls at every step. The lowest step
 // is close to the gray of ruled-out land, a trade for more contrast overall.

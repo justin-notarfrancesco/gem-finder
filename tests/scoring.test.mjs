@@ -840,7 +840,7 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
   start.prefs[0].required = true
   assert.equal(activePreset(start), undefined)
   const custom = preset('town')
-  custom.quiet.people = 300
+  custom.quiet = { enabled: true, people: 250 }
   assert.equal(activePreset(custom), undefined)
 
   const metro = run(preset('metroburb'))
@@ -852,10 +852,10 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
     ...preset('town'),
     airport: { enabled: true, miles: 75 },
   })
-  assert.ok(nearer.count < n / 4)
-  assert.ok(
-    town.top.every((i) => smallTowns.density[i] <= 250 && tenths[i] <= 1200),
-  )
+  assert.ok(nearer.count < n / 3)
+  assert.ok(town.top.every((i) => tenths[i] <= 1200))
+  // The towns themselves stay on the map, not just their outskirts.
+  assert.ok(town.scores[lookup('Black Mountain', 'NC')] > 85)
   const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
   // The best hex within about five miles, since a home base can sit outside town.
   const best = ({ scores }, city, state) => {
