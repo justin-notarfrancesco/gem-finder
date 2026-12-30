@@ -22,7 +22,7 @@ import { basemap, label, locateCell, type Grid } from './data'
 import { hexLayer } from './hexLayer'
 import type { outlines } from './outlines'
 import { Grade } from './controls'
-import { palette, rampAlpha, type Result } from './score'
+import { ramp, rampAlpha, type Result } from './score'
 import { stateNames, uncovered } from './StateFilter'
 
 // A negative index returns the map to the whole region.
@@ -45,16 +45,27 @@ type Props = {
 // How much of the scores shows over the street map.
 const streetFade = 0.6
 const landColor = [236, 238, 235]
-// The legend's colors as they look on the map, over plain land.
-const seen = (alpha: number) =>
-  palette.map((hex) => {
-    const mixed = landColor.map((v, k) =>
-      Math.round(
-        parseInt(hex.slice(1 + 2 * k, 3 + 2 * k), 16) * alpha + v * (1 - alpha),
-      ),
+// Each grade's range of points, best first. The legend gives them equal room,
+// though F covers half the scale.
+const grades: [string, number, number][] = [
+  ['S', 100, 90],
+  ['A', 90, 80],
+  ['B', 80, 70],
+  ['C', 70, 60],
+  ['D', 60, 50],
+  ['F', 50, 0],
+]
+// The colors a grade takes on the map, over plain land.
+const swatch = (high: number, low: number, alpha: number) => {
+  const stops = [0, 1, 2, 3, 4].map((k) => {
+    const color = ramp[Math.round(10 * (high + ((low - high) * k) / 4))]
+    const mixed = landColor.map((v, j) =>
+      Math.round(color[j] * alpha + v * (1 - alpha)),
     )
     return `rgb(${mixed.join()})`
   })
+  return `linear-gradient(to right,${stops.join()})`
+}
 function fit(map: MLMap, duration = 500, bounds = extent) {
   const { clientWidth: width, clientHeight: height } = map.getContainer()
   const short = height < 420
@@ -574,25 +585,20 @@ export default function MapView({
             <Info size={16} />
           </button>
         </div>
-        <div
-          className="spectrum"
-          style={{
-            background: `linear-gradient(to right,${seen(shade).join()})`,
-          }}
-        />
-        <div className="row ticks">
-          {[...'FDCBAS'].map((v) => (
+        <div className="grades">
+          {grades.map(([v, high, low]) => (
             <span key={v}>
+              <i style={{ background: swatch(high, low, shade) }} />
               {v === 'S' ? <b className="gold">{v}</b> : v}
             </span>
           ))}
         </div>
         <div className="row meaning">
-          <span>Lower match</span>
-          <span>Better match</span>
+          <span>Best match</span>
+          <span>Weakest match</span>
         </div>
         <div className="ruled">
-          <i /> Ruled out or not covered
+          <i /> Gray: ruled out or not covered
         </div>
       </div>
       <div className="credit">

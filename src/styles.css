@@ -623,22 +623,23 @@ li svg {
   margin-right: -5px;
   height: 22px;
 }
-.spectrum {
-  height: 9px;
-  border-radius: 10px;
-  margin: 10px 0 6px;
-}
-/* Each letter sits under its part of the scale: F is the lower half. */
-.ticks {
+/* One equal column per grade, with its map color above its letter. */
+.grades {
   display: grid;
-  grid-template-columns: 5fr repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  margin: 10px 0 6px;
   text-align: center;
-  font-size: 0.77rem;
-  color: var(--sub);
-  font-weight: 540;
-  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+  font-weight: 650;
 }
-.ticks .gold {
+.grades i {
+  display: block;
+  height: 16px;
+  margin-bottom: 5px;
+  border-radius: 3px;
+}
+.grades .gold {
   display: block;
   margin: 0 2px;
 }
@@ -986,7 +987,7 @@ article h3 {
     width: 185px;
     padding: 10px 13px;
   }
-  .spectrum {
+  .grades {
     margin: 6px 0 4px;
   }
   .details {
@@ -1286,7 +1287,7 @@ li .chosen:hover {
   font-size: 0.8rem;
   font-weight: 620;
 }
-.meaning span:last-child {
+.meaning span:first-child {
   color: var(--gem);
 }
 @media (max-width: 760px) {
@@ -1532,11 +1533,14 @@ li .chosen:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 7px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
   color: var(--sub);
   font-size: 0.75rem;
 }
 .ruled i {
+  flex: none;
   width: 14px;
   height: 9px;
   border: 1px solid var(--line-strong);
