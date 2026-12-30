@@ -48,7 +48,7 @@ export const descriptions = [
   'How close the nearest five coffee shops are. Each counts fully within 2 miles, fading to nothing at 10.',
   'How much the ground rises and falls. Hillier places score higher.',
   'How easy it is to get around on foot, from the EPA’s walkability index. It looks at street layout, mix of uses and transit.',
-  'How close a small town with plenty of independent shops, cafés and arts venues is. The best one within 15 miles counts.',
+  'How close a small town with plenty of independent shops, cafés and arts venues is. The best one within 15 miles counts. Towns with over 100,000 people within 7 miles don’t.',
   'How many miles of trail and how much open public land are within 5 and 10 miles.',
 ]
 const levels = [
@@ -59,7 +59,7 @@ const levels = [
 
 function needText(j: number, cutoff: number) {
   if (j === livelyLayer)
-    return `Only within ${cutoff} mi of a lively small town.`
+    return `Only within ${cutoff} mi of a small town that counts.`
   if (j === hikingLayer) return 'Only places with above-average hiking access.'
   if (j === terrainLayer) return 'Only the hillier half of the region.'
   const [one, many] =

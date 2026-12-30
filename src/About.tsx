@@ -36,8 +36,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         you choose the minimum, which starts at the EPA threshold of{' '}
         {epaMinimum} out of 20 (about 50.1 out of 100). For Value grocers,
         Target and Athletic clubs you choose the distance, starting at{' '}
-        {needMiles[0]}, {needMiles[1]} and {needMiles[2]} miles. Lively small
-        town needs one within {townMiles} miles, and Libraries and Coffee shops
+        {needMiles[0]}, {needMiles[1]} and {needMiles[2]} miles. Indie
+        towns needs one within {townMiles} miles, and Libraries and Coffee shops
         need at least one within five. The others must rank at or above the
         regional median. Off removes a preference from the score.
       </p>
@@ -105,16 +105,15 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Small towns and quiet surroundings</h3>
       <p>
-        A lively small town has a cluster of independent cafés, bookstores,
-        galleries, museums, theaters, music and gift shops, markets, makers
-        and similar spots, and no more than 100,000 people within seven miles.
-        Its strength averages two things: how many of these spots it has for
+        Indie towns looks for small towns with a cluster of independent
+        cafés, bookstores, galleries, museums, theaters, music and gift shops,
+        markets, makers and similar spots, and no more than 100,000 people within seven miles.
+        A town’s strength averages two things: how many of these spots it has for
         its population and how many in all. That keeps tiny towns with a few
         shops below real hubs. Places within a mile of the center get full credit, which fades to
         zero {townMiles} miles away.
-        Under What counts as lively you can narrow which towns count by
-        number of spots or kinds of spot. That can only
-        lower a place’s score, never raise it.
+        Under Which towns count you can ask for more spots or certain kinds.
+        That can only lower a place’s score, never raise it.
         Details name the town that gives a hex its best score, which may not
         be the nearest. Mapping is uneven, so some lively towns are missing,
         and gaps of a point or so mean little.
@@ -195,7 +194,7 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       <h3>Coverage and sources</h3>
       <p>
         A layer scores zero when no store or club is within 100 miles, no
-        matching amenities or lively small town are nearby, or terrain or
+        matching amenities or small towns are nearby, or terrain or
         walkability data is missing. Directory coverage varies. A zero count
         means no matching location in the data.
       </p>

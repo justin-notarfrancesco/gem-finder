@@ -24,13 +24,13 @@ export default function TownFilter({
   return (
     <details className="town-parts">
       <summary>
-        <span>What counts as lively</span>
+        <span>Which towns count</span>
         <small>{standard ? 'Standard' : 'Customized'}</small>
         <ChevronDown size={14} />
       </summary>
       <p>
         A town scores on how many independent spots cluster downtown, in all and
-        for its population. Closer towns count more. Narrow which towns count:
+        for its population. Closer towns count more. Narrow them down by:
       </p>
       <Slider
         id="town-spots"

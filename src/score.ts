@@ -14,7 +14,7 @@ export const names = [
   'Coffee shops',
   'Hilly terrain',
   'Walkability',
-  'Lively small town',
+  'Indie towns',
   'Hiking access',
 ]
 export const layerCount = names.length

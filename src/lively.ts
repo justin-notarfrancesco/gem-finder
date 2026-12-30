@@ -1,4 +1,4 @@
-// The parts of the lively small town score that people can change. Each one only
+// The parts of the Indie towns score that people can change. Each one only
 // narrows which towns count, so a hex never scores higher than it does by default.
 import { layerCount, livelyLayer, milesApart, townMiles } from './score.ts'
 import { none, type SmallTowns, type TownFile } from './towns.ts'

@@ -390,7 +390,7 @@ function Facts({
         <div className="row">
           <span>
             <Store size={16} />
-            Lively small town
+            {names[livelyLayer]}
           </span>
           <strong>
             {town ? `${town.miles.toFixed(1)} mi` : `None in ${townMiles} mi`}
