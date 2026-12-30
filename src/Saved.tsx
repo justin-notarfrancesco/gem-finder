@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
+import { viewed } from './analytics'
 import { riskKeys, riskLevel, risks } from './climate'
 import { county, label, loadDetails, type Details, type Grid } from './data'
 import { phrase } from './Details'
@@ -105,6 +106,7 @@ function Compare({
   const [details, setDetails] = useState<Details[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    viewed('/compare')
     let current = true
     Promise.all(picked.map((i) => loadDetails(Math.floor(i / g.chunk)))).then(
       (d) => current && setDetails(d),

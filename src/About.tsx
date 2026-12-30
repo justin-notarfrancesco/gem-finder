@@ -195,6 +195,17 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> ·{' '}
         <a href="https://www.naturalearthdata.com/">Natural Earth</a>
       </p>
+      <h3>Privacy</h3>
+      <p>
+        Gem Finder uses{' '}
+        <a href="https://vercel.com/docs/analytics/privacy-policy">
+          Vercel Web Analytics
+        </a>{' '}
+        to count visits and which screens people open. It uses no cookies. The
+        counts include the site that linked here, country, browser and device
+        type, and whether this browser has visited on an earlier day. They
+        leave out your settings, searches and the places you open or save.
+      </p>
       <Author />
     </Dialog>
   )

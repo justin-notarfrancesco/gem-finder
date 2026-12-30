@@ -16,6 +16,7 @@
     "@deck.gl/mapbox": "^9.2.0",
     "@fontsource-variable/dm-sans": "^5.2.0",
     "@fontsource-variable/overpass": "^5.3.1",
+    "@vercel/analytics": "^2.0.1",
     "h3-js": "^4.3.0",
     "lucide-react": "^0.577.0",
     "maplibre-gl": "^5.14.0",

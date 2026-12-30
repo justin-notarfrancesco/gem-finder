@@ -131,6 +131,22 @@ Change only RESOLUTION in [the grid builder](scripts/grid.py) and rerun the pipe
 
 The [quality report](data/quality.json) contains counts, raw quartiles, elevation coverage and directory discrepancies. The [acceptance report](data/acceptance.json) records reproducible geographic tests. Suburbs use the 8–30 mile ring around each named city and require at least one hex in the top decile of the regional rank of mean grocer and Target percentiles. Rural North Dakota and the Mississippi Delta use the medians across the fixed county samples listed in [the acceptance test](scripts/acceptance.py). Terrain checks use medians within 15 miles of Asheville, 30 miles of Houston, a pair of 45-mile Ozarks samples near Jasper and Eminence, and the full Florida state sample. Walkability checks compare the five-mile core of each named metro against the rural North Dakota sample and verify that its median meets the EPA cutoff and follows the fixed conversion.
 
+## Analytics
+
+[Vercel Web Analytics](https://vercel.com/docs/analytics) counts visits without cookies. Gem Finder is one page, so [the analytics module](src/analytics.ts) reports these screens as page views, each at most once per page load:
+
+| Page | Meaning |
+| --- | --- |
+| `/` | Opened the site, on the first day this browser visited |
+| `/returning` | Opened the site on a later day |
+| `/settings` | Changed a preset, preference or filter |
+| `/top` | Opened the Top 25 |
+| `/place` | Opened a place |
+| `/saved` | Opened the Saved tab |
+| `/compare` | Compared saved places |
+
+Compare visitors rather than page views, since one visit can open several screens. Settings, searches and place IDs are removed from the address before anything is sent. Open the site once with `?count=off` to leave a browser out of the counts, or `?count=on` to include it again. Development builds log views to the console and send nothing.
+
 ## Credits
 
 Made by [Justin Notarfrancesco](https://notar.nyc).

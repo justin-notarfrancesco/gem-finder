@@ -26,6 +26,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import About from './About'
 import AirportFilter from './AirportFilter'
+import { startAnalytics, viewed } from './analytics'
 import {
   activeFilters,
   blankChoices,
@@ -113,6 +114,15 @@ function App({ g }: { g: Grid }) {
     () => !location.hash && !read('welcomed'),
   )
   const { saved, toggle: toggleSaved } = useSaved(g)
+  useEffect(() => {
+    if (tab !== 'filters') viewed(`/${tab}`)
+  }, [tab])
+  useEffect(() => {
+    if (selected >= 0) viewed('/place')
+  }, [selected])
+  useEffect(() => {
+    if (choices !== opening.choices) viewed('/settings')
+  }, [choices])
   const panels = {
     filters: useRef<HTMLDivElement>(null),
     top: useRef<HTMLDivElement>(null),
@@ -686,6 +696,7 @@ function App({ g }: { g: Grid }) {
     </main>
   )
 }
+startAnalytics()
 const root = createRoot(document.getElementById('root')!)
 root.render(
   <div className="splash">
