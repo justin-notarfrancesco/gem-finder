@@ -19,29 +19,20 @@ export const spotKinds = {
 export type SpotKind = keyof typeof spotKinds
 export const spotKeys = Object.keys(spotKinds) as SpotKind[]
 
-// The loosest settings match the limits in scripts/towns.py.
-export const mostResidents = 100000
+// The loosest setting matches the limit in scripts/towns.py.
 export const fewestSpots = 10
 export type TownSettings = {
-  // The most residents within seven miles of the town's center.
-  people: number
-  miles: number
   // The fewest independent spots within three quarters of a mile of the center.
   spots: number
   // A town needs at least one of each.
   kinds: SpotKind[]
 }
 export const townDefaults = (): TownSettings => ({
-  people: mostResidents,
-  miles: townMiles,
   spots: fewestSpots,
   kinds: [],
 })
 export const isStandard = (s: TownSettings) =>
-  s.people === mostResidents &&
-  s.miles === townMiles &&
-  s.spots === fewestSpots &&
-  !s.kinds.length
+  s.spots === fewestSpots && !s.kinds.length
 
 // How many spots of each choice a town has.
 export function spotCounts(kinds: string[], counts: number[]) {
@@ -95,10 +86,9 @@ export function rescore(
     index: new Uint16Array(n).fill(none),
     tenths: new Uint16Array(n).fill(none),
   }
-  const counts = Uint8Array.from(towns, ([, , spots, people, byKind]) =>
+  const counts = Uint8Array.from(towns, ([, , spots, , byKind]) =>
     Number(
-      people <= s.people &&
-        spots >= s.spots &&
+      spots >= s.spots &&
         spotCounts(kinds, byKind).every(
           ({ key, spots }) => spots > 0 || !s.kinds.includes(key),
         ),
@@ -111,7 +101,7 @@ export function rescore(
     const town = best.index[i]
     if (town === none) continue
     // Where the best town still counts, the shipped score stands exactly.
-    if (counts[town] && best.tenths[i] <= 10 * s.miles) {
+    if (counts[town]) {
       out.values[i] = values[i * layerCount + livelyLayer]
       out.index[i] = town
       out.tenths[i] = best.tenths[i]
@@ -123,7 +113,7 @@ export function rescore(
     else squares.set(key, [i])
   }
   const found = new Float32Array(n)
-  const reach = s.miles / 69 + 0.01
+  const reach = townMiles / 69 + 0.01
   towns.forEach(([, , , , , lng, lat, strength], k) => {
     if (!counts[k]) return
     const across = reach / Math.cos(((Math.abs(lat) + reach) * Math.PI) / 180)
@@ -131,13 +121,11 @@ export function rescore(
       for (let x = cell(lng - across); x <= cell(lng + across); x++)
         for (const i of squares.get(square(x, y)) ?? []) {
           const miles = milesApart(xy[2 * i], xy[2 * i + 1], lng, lat)
-          const tenths = Math.round(10 * miles)
-          if (tenths > 10 * s.miles) continue
           const value = strength * fade(miles)
           if (value <= found[i]) continue
           found[i] = value
           out.index[i] = k
-          out.tenths[i] = tenths
+          out.tenths[i] = Math.round(10 * miles)
         }
   })
   for (let i = 0; i < n; i++)

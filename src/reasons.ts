@@ -67,7 +67,7 @@ function needMiss(
     return `The nearest is ${raw < 0 ? 'over 100 mi' : rawText(raw, j)} away. You need one within ${needWithin(p, j)} mi.`
   if (j === livelyLayer)
     return town && !isStandard(town)
-      ? `None that fits your limits within ${town.miles} mi, and you need one.`
+      ? `None that fits your limits within ${townMiles} mi, and you need one.`
       : `None within ${townMiles} mi, and you need one.`
   if (j === walkabilityLayer)
     return `Scores ${walkPoints(value).toFixed(1)} out of 100. You need at least ${walkCutoff(p)}.`

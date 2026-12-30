@@ -3,13 +3,11 @@ import { Chips, Slider } from './controls'
 import {
   fewestSpots,
   isStandard,
-  mostResidents,
   spotKeys,
   spotKinds,
   townDefaults,
   type TownSettings,
 } from './lively'
-import { townMiles } from './score'
 
 const options = spotKeys.map((key) => [key, spotKinds[key][0]] as const)
 
@@ -20,7 +18,7 @@ export default function TownFilter({
   settings: TownSettings
   update: (next: TownSettings) => void
 }) {
-  const { people, miles, spots, kinds } = settings
+  const { spots, kinds } = settings
   const change = (v: Partial<TownSettings>) => update({ ...settings, ...v })
   const standard = isStandard(settings)
   return (
@@ -34,25 +32,6 @@ export default function TownFilter({
         A town scores on how many independent spots cluster downtown, in all and
         for its population. Closer towns count more. Narrow which towns count:
       </p>
-      <Slider
-        id="town-people"
-        label="Most people within 7 mi of town"
-        text={people.toLocaleString('en-US')}
-        min={5000}
-        max={mostResidents}
-        step={5000}
-        value={people}
-        change={(value) => change({ people: value })}
-      />
-      <Slider
-        id="town-miles"
-        label="Farthest town"
-        text={miles + ' mi'}
-        min={1}
-        max={townMiles}
-        value={miles}
-        change={(value) => change({ miles: value })}
-      />
       <Slider
         id="town-spots"
         label="Fewest independent spots"

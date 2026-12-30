@@ -494,7 +494,7 @@ function App({ g }: { g: Grid }) {
                   key={j}
                   j={j}
                   p={prefs[j]}
-                  cutoff={j === livelyLayer ? town.miles : g.cutoffs[j]}
+                  cutoff={g.cutoffs[j]}
                   impact={impact[`need-${j}`]}
                   change={(v) => change(j, v)}
                 >

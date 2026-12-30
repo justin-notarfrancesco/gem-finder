@@ -865,15 +865,14 @@ test('custom town limits only ever remove towns, and match checking every town',
   assert.equal(withLively(values), values)
   const radians = Math.PI / 180
   for (const change of [
-    { people: 20000 },
-    { miles: 5 },
+    { spots: 25 },
+    { kinds: ['books'] },
     { spots: 40, kinds: ['books', 'stage'] },
-    { people: 30000, miles: 8, spots: 20, kinds: ['music'] },
+    { spots: 20, kinds: ['music'] },
   ]) {
     const limits = { ...townDefaults(), ...change }
     const fits = file.towns.map(
-      ([, , spots, people, counts]) =>
-        people <= limits.people &&
+      ([, , spots, , counts]) =>
         spots >= limits.spots &&
         limits.kinds.every(
           (kind) =>
@@ -889,7 +888,7 @@ test('custom town limits only ever remove towns, and match checking every town',
         if (r.values[i] !== 0) assert.fail(`no town ${i}`)
         continue
       }
-      if (!fits[r.index[i]] || r.tenths[i] > 10 * limits.miles || !r.values[i])
+      if (!fits[r.index[i]] || r.tenths[i] > 10 * townMiles || !r.values[i])
         assert.fail(`town ${i}`)
       kept++
       if (r.index[i] !== smallTowns.index[i]) moved++
@@ -909,7 +908,7 @@ test('custom town limits only ever remove towns, and match checking every town',
             Math.cos(xy[2 * i + 1] * radians) *
             Math.sin(((lng - xy[2 * i]) * radians) / 2) ** 2
         const miles = 2 * 3958.7613 * Math.asin(Math.sqrt(h))
-        if (Math.round(miles * 10) > 10 * limits.miles) return
+        if (miles > townMiles) return
         const past = Math.max(0, miles - 1)
         best = Math.max(
           best,

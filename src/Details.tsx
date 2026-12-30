@@ -393,7 +393,7 @@ function Facts({
             Lively small town
           </span>
           <strong>
-            {town ? `${town.miles.toFixed(1)} mi` : `None in ${settings.prefs[livelyLayer].on ? settings.town.miles : townMiles} mi`}
+            {town ? `${town.miles.toFixed(1)} mi` : `None in ${townMiles} mi`}
           </strong>
         </div>
         {town && (

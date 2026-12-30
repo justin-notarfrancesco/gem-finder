@@ -7,7 +7,6 @@ import {
 import type { FilterKey } from './impact.ts'
 import {
   fewestSpots,
-  mostResidents,
   spotKeys,
   townDefaults,
   type TownSettings,
@@ -24,7 +23,6 @@ import {
   needMiles,
   needWithin,
   topWeight,
-  townMiles,
   walkabilityLayer,
   walkCutoff,
   type Preference,
@@ -182,8 +180,8 @@ export function encode(c: Choices, cities: City[]) {
   if (walk.on && walk.required && walk.walkMinimum !== undefined)
     q.set('walk', String(walk.walkMinimum))
   if (narrowsTowns(c)) {
-    const { people, miles, spots, kinds } = c.town
-    q.set('town', [people, miles, spots].join('.'))
+    const { spots, kinds } = c.town
+    if (spots !== fewestSpots) q.set('spots', String(spots))
     if (kinds.length) q.set('has', kinds.join('.'))
   }
   if (c.states.length) q.set('states', c.states.join('.'))
@@ -233,13 +231,8 @@ export function decode(q: URLSearchParams, cities: City[], all: string[]) {
       c.prefs[j].miles = miles
   })
   c.prefs[walkabilityLayer].walkMinimum = number('walk', 0.1, 100)
-  const [size, miles, spots] = list('town').map(Number)
-  const within = (v: number, min: number, max: number, fallback: number) =>
-    Number.isInteger(v) && v >= min && v <= max ? v : fallback
   c.town = {
-    people: within(size || NaN, 5000, mostResidents, mostResidents),
-    miles: within(miles, 1, townMiles, townMiles),
-    spots: within(spots, fewestSpots, 100, fewestSpots),
+    spots: number('spots', fewestSpots, 100) ?? fewestSpots,
     kinds: spotKeys.filter((key) => list('has').includes(key)),
   }
   c.states = all.filter((code) => list('states').includes(code))

@@ -113,7 +113,7 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         shops below real hubs. Places within a mile of the center get full credit, which fades to
         zero {townMiles} miles away.
         Under What counts as lively you can narrow which towns count by
-        population, distance, number of spots or kinds of spot. That can only
+        number of spots or kinds of spot. That can only
         lower a place’s score, never raise it.
         Details name the town that gives a hex its best score, which may not
         be the nearest. Mapping is uneven, so some lively towns are missing,
