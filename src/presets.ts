@@ -90,6 +90,15 @@ export const presets: {
   },
 ]
 
+// Offered beside the presets, but it has no ready-made results to show.
+export const custom = {
+  key: 'custom',
+  title: 'Custom',
+  note: 'Start with everything off and no filters, then choose what matters to you.',
+} as const
+export type StartKey = PresetKey | typeof custom.key
+export const starts = [...presets, custom]
+
 export function activePreset({ prefs, airport, quiet }: PresetSettings) {
   return presets.find(({ settings }) => {
     const s = settings()

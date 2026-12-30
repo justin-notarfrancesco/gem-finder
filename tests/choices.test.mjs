@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   activeFilters,
+  blankChoices,
   decode,
   encode,
   startingChoices,
@@ -70,6 +71,12 @@ test('a broken link falls back to safe settings', () => {
     ),
     states: ['VT'],
   })
+})
+test('custom starts with nothing on and no filters, and survives a link', () => {
+  const c = trip(blankChoices())
+  assert.ok(c.prefs.every((p) => !p.on && !p.required))
+  assert.deepEqual(activeFilters(c, cities, names), [])
+  assert.equal(activePreset(c), undefined)
 })
 test('no states means anywhere, and picking some hides the rest', () => {
   const c = startingChoices()

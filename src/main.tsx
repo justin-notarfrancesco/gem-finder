@@ -18,7 +18,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Trophy,
-  Undo2,
   X,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
@@ -29,6 +28,7 @@ import About from './About'
 import AirportFilter from './AirportFilter'
 import {
   activeFilters,
+  blankChoices,
   decode,
   encode,
   startingChoices,
@@ -45,7 +45,13 @@ import { impactOf } from './impact'
 import MapView, { type Target } from './MapView'
 import { plan } from './plan'
 import PreferenceRow from './Preferences'
-import { activePreset, presets, type PresetKey } from './presets'
+import {
+  activePreset,
+  custom,
+  presets,
+  starts,
+  type StartKey,
+} from './presets'
 import QuietFilter from './QuietFilter'
 import Saved from './Saved'
 import { read, useSaved, write } from './storage'
@@ -93,8 +99,6 @@ function App({ g }: { g: Grid }) {
   )
   const [opening] = useState(() => readAddress(g, states))
   const [choices, setChoices] = useState(opening.choices)
-  // What to go back to after a reset or preset, until the next change.
-  const [undo, setUndo] = useState<{ label: string; choices: Choices }>()
   const [tab, setTab] = useState<Tab>('filters')
   const [selected, select] = useState(opening.selected),
     [place, setPlace] = useState(-1),
@@ -135,7 +139,6 @@ function App({ g }: { g: Grid }) {
   const { prefs, urban, airport, water, quiet, climate } = choices
   function update(next: (c: Choices) => Choices) {
     performance.mark('filter-input')
-    setUndo(undefined)
     setChoices(next)
   }
   const set =
@@ -148,11 +151,8 @@ function App({ g }: { g: Grid }) {
       prefs: c.prefs.map((p, k) => (j === k ? { ...p, ...values } : p)),
     }))
   }
-  function replaceAll(label: string, next: Choices) {
-    update(() => next)
-    setUndo({ label, choices })
-  }
-  function withPreset(key: PresetKey, base: Choices): Choices {
+  function withPreset(key: StartKey, base: Choices): Choices {
+    if (key === custom.key) return blankChoices()
     const next = presets.find((p) => p.key === key)!.settings()
     return {
       ...base,
@@ -166,7 +166,8 @@ function App({ g }: { g: Grid }) {
     }
   }
   const settings = useMemo(() => toSettings(choices, states), [choices, states])
-  const preset = activePreset(choices)
+  // Any mix that isn't a preset is a custom one.
+  const startingPoint = activePreset(choices) ?? custom
 
   // The map keeps its last settings until the data for new ones arrives.
   const { ready, failed, retry } = useColumns(
@@ -274,7 +275,6 @@ function App({ g }: { g: Grid }) {
       const q = encode(next.choices, g.cities)
       if (next.selected >= 0) q.set('at', cellHex(g.cells[next.selected]))
       written.current = q.toString()
-      setUndo(undefined)
       setChoices(next.choices)
       setPlace(-1)
       select((old) => {
@@ -326,7 +326,7 @@ function App({ g }: { g: Grid }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
 
-  const resetAll = () => replaceAll('Everything was reset.', startingChoices())
+  const resetAll = () => update(startingChoices)
   return (
     <main
       className={
@@ -402,23 +402,24 @@ function App({ g }: { g: Grid }) {
           </div>
           <div className="presets">
             <div className="chips" role="group" aria-label="Presets">
-              {presets.map((p) => (
+              {starts.map((p) => (
                 <button
                   key={p.key}
-                  aria-pressed={preset?.key === p.key}
+                  aria-pressed={startingPoint.key === p.key}
                   onClick={() =>
-                    preset?.key !== p.key &&
-                    replaceAll(
-                      `Switched to ${p.title}.`,
-                      withPreset(p.key, choices),
-                    )
+                    startingPoint.key !== p.key &&
+                    update((c) => withPreset(p.key, c))
                   }
                 >
                   {p.title}
                 </button>
               ))}
             </div>
-            <p>{preset?.note ?? 'Your own mix. Pick a preset to start over.'}</p>
+            <p>
+              {startingPoint.key === custom.key && prefs.some((p) => p.on)
+                ? 'Your own mix. Pick a preset to start over.'
+                : startingPoint.note}
+            </p>
           </div>
           <h2>Rank places by</h2>
           <p className="section-note">
@@ -485,7 +486,11 @@ function App({ g }: { g: Grid }) {
             <span className="muted">Best Gem score</span>
           </div>
           {!places.length && (
-            <p className="empty">No places match your choices.</p>
+            <p className="empty">
+              {result.total
+                ? 'No places match your choices.'
+                : 'Set at least one preference to Want or Must have under Filters to rank places.'}
+            </p>
           )}
           <ol>
             {places.map(({ i, areas }, k) => (
@@ -526,25 +531,6 @@ function App({ g }: { g: Grid }) {
             remove={toggleSaved}
           />
         </div>
-        {undo && (
-          <div className="undo">
-            <span role="status">{undo.label}</span>
-            <button
-              className="link"
-              onClick={() => update(() => undo.choices)}
-            >
-              <Undo2 size={14} />
-              Undo
-            </button>
-            <button
-              className="icon"
-              aria-label="Dismiss"
-              onClick={() => setUndo(undefined)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
         <footer>
           <div>
             <div className="count">
@@ -683,7 +669,9 @@ function App({ g }: { g: Grid }) {
           close={closeWelcome}
           start={(key, chosen) => {
             update((c) => ({ ...withPreset(key, c), states: chosen }))
-            setTab('top')
+            // Custom has nothing to rank yet, so open its settings.
+            setTab(key === custom.key ? 'filters' : 'top')
+            if (key === custom.key) setSheet(true)
             closeWelcome()
           }}
         />

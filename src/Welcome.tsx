@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Dialog from './Dialog'
-import { presets, type PresetKey } from './presets'
+import { custom, starts, type StartKey } from './presets'
 import { StatePicker } from './StateFilter'
 
 export default function Welcome({
@@ -9,10 +9,10 @@ export default function Welcome({
   close,
 }: {
   states: string[]
-  start: (preset: PresetKey, states: string[]) => void
+  start: (preset: StartKey, states: string[]) => void
   close: () => void
 }) {
-  const [preset, setPreset] = useState<PresetKey>(presets[0].key)
+  const [preset, setPreset] = useState<StartKey>(starts[0].key)
   const [chosen, setChosen] = useState<string[]>([])
   return (
     <Dialog
@@ -21,11 +21,11 @@ export default function Welcome({
       close={close}
     >
       <p>
-        Pick a starting point. Gem Finder ranks every area for it, and you can
-        change anything afterward.
+        Pick a starting point and Gem Finder ranks every area for it. You can
+        change anything afterward, or choose Custom to build your own mix.
       </p>
       <div className="kinds" role="group" aria-label="Kind of place">
-        {presets.map((p) => (
+        {starts.map((p) => (
           <button
             key={p.key}
             aria-pressed={preset === p.key}
@@ -48,7 +48,7 @@ export default function Welcome({
       </details>
       <div className="actions">
         <button className="primary" onClick={() => start(preset, chosen)}>
-          Show places
+          {preset === custom.key ? 'Choose what matters' : 'Show places'}
         </button>
         <button className="link" onClick={close}>
           Skip

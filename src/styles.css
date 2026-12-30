@@ -1308,18 +1308,6 @@ li .chosen:hover {
 .scroll > .section-note {
   margin: -6px 0 12px;
 }
-.undo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 8px var(--pad);
-  background: var(--accent-tint);
-  font-size: 0.875rem;
-}
-.undo span {
-  flex: 1;
-}
 .primary {
   padding: 9px 15px;
   border-radius: 8px;

@@ -50,6 +50,11 @@ export const startingChoices = (): Choices => ({
   climate: climateDefaults(),
 })
 
+export const blankChoices = (): Choices => ({
+  ...startingChoices(),
+  prefs: defaults().map((p) => ({ ...p, on: false })),
+})
+
 export function toSettings({ states, ...rest }: Choices, all: string[]): Settings {
   return {
     ...rest,
