@@ -162,7 +162,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         (2021) rates areas from 1 to 20 using street connectivity, land use
         and access to transit. Each hex averages the overlapping Census block
         groups by area. Walkability uses a fixed scale. We subtract 1 from the
-        EPA index and divide by 19, so 1 scores 0 and 20 scores 1.
+        EPA index and divide by 19, so 1 scores 0 and 20 scores 1. The index
+        can understate walkability in very dense areas, especially New York
+        City.
       </p>
       <p>
         The Gem score is the weighted average of your active layer scores
