@@ -1308,22 +1308,6 @@ li .chosen:hover {
 .scroll > .section-note {
   margin: -6px 0 12px;
 }
-.active-filters {
-  flex-shrink: 0;
-  /* Three rows, then part of a fourth to show there is more. */
-  max-height: 148px;
-  overflow-y: auto;
-  padding: 9px var(--pad);
-  border-bottom: 1px solid var(--line);
-  background: var(--field);
-  font-size: 0.8125rem;
-}
-.active-filters > span {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--sub);
-  font-weight: 600;
-}
 .undo {
   display: flex;
   align-items: center;
@@ -1681,17 +1665,6 @@ summary:focus-visible {
   .details .actions button,
   .presets .chips button {
     min-height: 44px;
-  }
-  .active-filters {
-    max-height: 64px;
-    overflow-x: auto;
-  }
-  .active-filters > span {
-    display: none;
-  }
-  .active-filters .chips {
-    flex-wrap: nowrap;
-    width: max-content;
   }
   .saved li .icon {
     width: 44px;

@@ -327,23 +327,6 @@ function App({ g }: { g: Grid }) {
   }, [selected])
 
   const resetAll = () => replaceAll('Everything was reset.', startingChoices())
-  const chips = active.length > 0 && (
-    <div className="active-filters" role="group" aria-label="Active filters">
-      <span>Only showing</span>
-      <div className="chips removable">
-        {active.map((f) => (
-          <button
-            key={f.key}
-            aria-label={`Remove filter: ${f.label}`}
-            onClick={() => update(f.remove)}
-          >
-            {f.label}
-            <X size={14} />
-          </button>
-        ))}
-      </div>
-    </div>
-  )
   return (
     <main
       className={
@@ -409,7 +392,6 @@ function App({ g }: { g: Grid }) {
             <X />
           </button>
         </nav>
-        {tab !== 'saved' && chips}
         <div {...panelProps('filters')}>
           <div className="section-title row">
             <h2>Start with</h2>
