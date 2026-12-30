@@ -215,18 +215,18 @@ export function topPlaces(
     .sort((a, b) => scores[b.i] - scores[a.i] || a.i - b.i)
     .slice(0, limit)
 }
-// Pale clay to deep tourmaline. Lightness falls at every step, and the lowest
-// step still stands apart from the gray of ruled-out land.
+// Pale pink to deep tourmaline. Lightness falls at every step. The lowest step
+// is close to the gray of ruled-out land, a trade for more contrast overall.
 export const palette = [
-  '#ecc3b2',
-  '#eab1a7',
-  '#e59ca0',
-  '#db8199',
-  '#cc658d',
-  '#b54579',
-  '#942862',
-  '#6c154a',
-  '#430a30',
+  '#f1e3de',
+  '#efd2cf',
+  '#ecbbbf',
+  '#e59bab',
+  '#d97394',
+  '#c34c7c',
+  '#a02b64',
+  '#75164b',
+  '#470a31',
 ]
 export const rampAlpha = 235 / 255
 export type RGBA = [number, number, number, number]
