@@ -2,44 +2,54 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { viewed } from './analytics'
 import { riskKeys, riskLevel, risks } from './climate'
-import { county, label, loadDetails, type Details, type Grid } from './data'
+import { county, loadDetails, townName, type Details, type Grid } from './data'
 import { phrase } from './Details'
 import { Grade } from './controls'
 import Dialog from './Dialog'
 import { detailsWith, type Lively } from './lively'
-import { displayOrder, names, type Preference, type Result } from './score'
-import { densityAt } from './towns'
+import {
+  aroundMiles,
+  displayOrder,
+  names,
+  terrainLayer,
+  type Preference,
+  type Result,
+} from './score'
+import { none } from './towns'
 import { closestShore, waterDefaults } from './water'
 
 const most = 4
-const scoreMark = (r: Result, i: number) =>
-  r.scores[i] >= 0 ? (
-    <Grade score={r.scores[i]} />
+const scoreMark = ({ scores, result }: Props, town: number) =>
+  scores[town] >= 0 ? (
+    <Grade score={scores[town]} />
   ) : (
-    <b>{r.total ? 'Ruled out' : '–'}</b>
+    <b>{result.total ? 'Ruled out' : '–'}</b>
   )
 
 type Props = {
   g: Grid
   result: Result
+  // Every town's score under the current settings.
+  scores: Float32Array
   prefs: Preference[]
   // Scores under someone's own town limits, if any.
   lively?: Lively
+  // All of these are towns.
   saved: number[]
   selected: number
-  choose: (i: number) => void
-  remove: (i: number) => void
+  choose: (town: number) => void
+  remove: (town: number) => void
 }
 export default function Saved(props: Props) {
-  const { g, result, saved, selected, choose, remove } = props
+  const { g, saved, selected, choose, remove } = props
   const [skipped, setSkipped] = useState<number[]>([])
   const [comparing, setComparing] = useState(false)
   const picked = saved.filter((i) => !skipped.includes(i)).slice(0, most)
   if (!saved.length)
     return (
       <p className="empty">
-        Nothing saved yet. Open a place and choose Save to keep it here and
-        compare it with others. Saved places stay in this browser.
+        Nothing saved yet. Open a place and choose Save town to keep it here
+        and compare it with others. Saved towns stay in this browser.
       </p>
     )
   return (
@@ -51,7 +61,7 @@ export default function Saved(props: Props) {
             <li key={i}>
               <input
                 type="checkbox"
-                aria-label={'Compare ' + label(g, i)}
+                aria-label={'Compare ' + townName(g, i)}
                 checked={on}
                 disabled={!on && picked.length === most}
                 onChange={() =>
@@ -65,14 +75,14 @@ export default function Saved(props: Props) {
                 onClick={() => choose(i)}
               >
                 <span className="place">
-                  <strong>{label(g, i)}</strong>
-                  <small>{county(g, i)}</small>
+                  <strong>{townName(g, i)}</strong>
+                  <small>{county(g, g.centers[i])}</small>
                 </span>
-                {scoreMark(result, i)}
+                {scoreMark(props, i)}
               </button>
               <button
                 className="icon"
-                aria-label={'Remove ' + label(g, i)}
+                aria-label={'Remove ' + townName(g, i)}
                 onClick={() => remove(i)}
               >
                 <X size={16} />
@@ -88,7 +98,7 @@ export default function Saved(props: Props) {
       >
         {picked.length < 2
           ? 'Pick two or more to compare'
-          : `Compare ${picked.length} places`}
+          : `Compare ${picked.length} towns`}
       </button>
       {saved.length > most && (
         <p className="muted">You can compare up to {most} at once.</p>
@@ -105,24 +115,23 @@ export default function Saved(props: Props) {
 }
 
 function Compare({
-  g,
-  result,
-  prefs,
-  lively,
   picked,
   close,
+  ...props
 }: Props & { picked: number[]; close: () => void }) {
+  const { g, prefs, lively } = props
+  const centers = picked.map((town) => g.centers[town])
   const [details, setDetails] = useState<Details[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     viewed('/compare')
     let current = true
-    Promise.all(picked.map((i) => loadDetails(Math.floor(i / g.chunk)))).then(
+    Promise.all(centers.map((i) => loadDetails(Math.floor(i / g.chunk)))).then(
       (list) =>
         current &&
         setDetails(
           list.map((d, k) =>
-            detailsWith(d, picked[k] - (picked[k] % g.chunk), lively),
+            detailsWith(d, centers[k] - (centers[k] % g.chunk), lively),
           ),
         ),
       () => current && setFailed(true),
@@ -131,11 +140,14 @@ function Compare({
       current = false
     }
   }, [])
-  const rows: [string, (d: Details, row: number, i: number) => ReactNode][] = [
-    ['Gem score', (_d, _row, i) => scoreMark(result, i)],
+  const rows: [string, (d: Details, row: number, town: number) => ReactNode][] = [
+    ['Town score', (_d, _row, town) => scoreMark(props, town)],
     ...displayOrder.map((j): (typeof rows)[number] => [
       names[j] + (prefs[j].on ? '' : ' (off)'),
-      (d, row) => phrase(d, row, j),
+      (d, row, town) =>
+        j === terrainLayer
+          ? `hillier than ${Math.floor(g.hills[town] * 100)}% of areas`
+          : phrase(d, row, j),
     ]),
     [
       'Nearest major airport',
@@ -151,8 +163,10 @@ function Compare({
     ],
     [
       'People per sq mi',
-      (d, row) =>
-        densityAt(d.smallTowns, row)?.toLocaleString('en-US') ?? 'No data',
+      (_d, _row, town) =>
+        g.people[town] === none
+          ? 'No data'
+          : g.people[town].toLocaleString('en-US'),
     ],
     ...riskKeys.map((key): (typeof rows)[number] => [
       risks[key].title,
@@ -160,7 +174,7 @@ function Compare({
     ]),
   ]
   return (
-    <Dialog title="Compare places" className="compare" close={close}>
+    <Dialog title="Compare towns" className="compare" close={close}>
       {details ? (
         <div className="table" tabIndex={0} role="region" aria-label="Comparison">
           <table>
@@ -169,7 +183,7 @@ function Compare({
                 <td />
                 {picked.map((i) => (
                   <th key={i} scope="col">
-                    {label(g, i)}
+                    {townName(g, i)}
                   </th>
                 ))}
               </tr>
@@ -179,7 +193,7 @@ function Compare({
                 <tr key={title}>
                   <th scope="row">{title}</th>
                   {picked.map((i, k) => {
-                    const value = text(details[k], i % g.chunk, i)
+                    const value = text(details[k], centers[k] % g.chunk, i)
                     return (
                       <td key={i} className={value === 'High' ? 'miss' : ''}>
                         {value}
@@ -190,12 +204,16 @@ function Compare({
               ))}
             </tbody>
           </table>
+          <p className="muted">
+            Hilly terrain and people per square mile are averages within{' '}
+            {aroundMiles} miles of each town center.
+          </p>
         </div>
       ) : (
         <p role="status">
           {failed
-            ? 'Couldn’t load these places. Close this and try again.'
-            : 'Loading places…'}
+            ? 'Couldn’t load these towns. Close this and try again.'
+            : 'Loading towns…'}
         </p>
       )}
     </Dialog>

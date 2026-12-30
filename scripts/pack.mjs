@@ -19,11 +19,14 @@ import {
   needCutoffs,
   needFloors,
   setsApart,
+  terrainLayer,
   topPlaces,
   townRow,
+  townScores,
 } from '../src/score.ts'
+import { averagesAround } from './around.mjs'
 import { countImpact, needMasks } from '../src/impact.ts'
-import { quietMask } from '../src/towns.ts'
+import { none, quietMask } from '../src/towns.ts'
 import { exclusions } from '../src/urban.ts'
 
 const source = new URL('../data/', import.meta.url)
@@ -131,6 +134,28 @@ for (const [name, state, i] of spots) {
     downtowns.push(place)
 }
 
+// Terrain in ten-thousandths, which is finer than any score shows.
+const terrainAt = (i) => values[i * layerCount + terrainLayer]
+const steps = (v = 0) => Math.round(v * 10000)
+const around = averagesAround(xy, centers, [
+  terrainAt,
+  (i) => (towns[2][i] === none ? undefined : towns[2][i]),
+])
+const townColumns = [
+  around.map(([hills]) => steps(hills)),
+  centers.map((i) => (i < 0 ? 0 : steps(terrainAt(i)))),
+  // Without any population data, a town can't be shown to be quiet.
+  around.map(([, people]) => (people === undefined ? none : Math.ceil(people))),
+]
+const townData = {
+  xy,
+  centers,
+  downtowns,
+  hills: townColumns[0].map((v) => v / 10000),
+  centerHills: townColumns[1].map((v) => v / 10000),
+  people: townColumns[2],
+}
+
 // The opening view: hexes, place names and the finished map for the first preset.
 const floors = needFloors(raw, values)
 const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
@@ -144,20 +169,24 @@ const results = presets.map(({ key, settings }) => {
     airportMask(airportTenths, airport, cities),
   )
   const result = hide(scores, total, quietMask(towns[2], quiet))
-  const places = topPlaces(
+  const byTown = townScores(
     scores,
-    values,
     prefs,
-    { xy, centers, downtowns },
-    quiet.enabled ? { density: towns[2], people: quiet.people } : undefined,
+    townData,
+    quiet.enabled ? quiet.people : undefined,
   )
+  const places = topPlaces(byTown, prefs, townData)
   return {
     key,
     ...result,
+    byTown,
     places,
     apart: setsApart(
       places.map((p) =>
-        townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
+        townRow(
+          values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
+          townData.hills[p.town],
+        ),
       ),
       prefs,
     ),
@@ -171,7 +200,7 @@ const results = presets.map(({ key, settings }) => {
   }
 })
 // One more than the tenths shown on screen, so that 0 can mean hidden.
-const shown = ({ scores }) =>
+const shown = (scores) =>
   Uint16Array.from(scores, (v) =>
     v < 0 ? 0 : 1 + Math.round(Number(v.toFixed(1)) * 10),
   )
@@ -182,14 +211,14 @@ save(
       Array.from(ids, (id) => cellNumber(id.toString(16))),
       city,
       county,
-      shown(results[0]),
+      shown(results[0].scores),
     ],
     [1, 2],
   ),
 )
 
 for (const result of results.slice(1))
-  save(`preset-${result.key}.bin`, encodeColumns([shown(result)]))
+  save(`preset-${result.key}.bin`, encodeColumns([shown(result.scores), shown(result.byTown)]))
 
 // Percentile layers are whole numbers of half ranks, and library and coffee scores
 // are thousandths. Both compress better than decimals. The others keep their exact
@@ -224,10 +253,17 @@ saveJson('grid.json', {
   floors,
   cutoffs: needCutoffs(raw, values),
   downtowns,
-  presets: results.map(({ scores, ...rest }) => rest),
+  presets: results.map(({ scores, byTown, ...rest }) => rest),
 })
 
-save('centers.bin', encodeColumns([Uint32Array.from(centers, (i) => i + 1)]))
+save(
+  'centers.bin',
+  encodeColumns([
+    centers.map((i) => i + 1),
+    ...townColumns,
+    shown(results[0].byTown),
+  ]),
+)
 save('airport.bin', encodeColumns([airportTenths]))
 saveJson('small-towns.json', townFile)
 save('density.bin', encodeColumns([towns[2]]))

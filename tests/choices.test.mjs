@@ -1,3 +1,4 @@
+import { averagesAround } from '../scripts/around.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,11 +16,11 @@ import { urbanDefaults } from '../src/urban.ts'
 import {
   calculate,
   defaults,
-  layerCount,
   livelyLayer,
   terrainLayer,
   topPlaces,
   topWeight,
+  townScores,
 } from '../src/score.ts'
 
 const { cities } = JSON.parse(
@@ -150,17 +151,19 @@ test('impact counts what each filter hides and what only it hides', () => {
   )
 })
 // Ranks towns along the equator, where 0.06 degrees is about 4.1 miles.
-function rankTowns(scores, { lngs, on = [0], hills = [], quiet, limit, ...towns }) {
-  const values = new Float32Array(scores.length * layerCount)
-  hills.forEach((v, i) => (values[i * layerCount + terrainLayer] = v))
-  return topPlaces(
-    Float32Array.from(scores),
-    values,
-    defaults().map((p, j) => ({ ...p, on: on.includes(j) })),
-    { xy: lngs.flatMap((lng) => [lng, 0]), downtowns: [], ...towns },
-    quiet,
-    limit,
-  )
+function rankTowns(scores, { lngs, on = [0], most, limit, ...towns }) {
+  const prefs = defaults().map((p, j) => ({ ...p, on: on.includes(j) }))
+  const zeros = towns.centers.map(() => 0)
+  const g = {
+    xy: lngs.flatMap((lng) => [lng, 0]),
+    downtowns: [],
+    hills: zeros,
+    centerHills: zeros,
+    people: zeros,
+    ...towns,
+  }
+  const byTown = townScores(Float32Array.from(scores), prefs, g, most)
+  return topPlaces(byTown, prefs, g, limit)
 }
 test('each town is scored at its center, and left out if that is ruled out', () => {
   assert.deepEqual(
@@ -173,41 +176,41 @@ test('each town is scored at its center, and left out if that is ruled out', () 
   )
 })
 test('a density limit holds towns to the average around them', () => {
-  const none = 0xffff
+  const towns = { lngs: [0, 2, 4], centers: [0, 1, 2], people: [500, 501, 0xffff] }
+  assert.deepEqual(rankTowns([50, 90, 80], { ...towns, most: 500 }), [
+    { town: 0, i: 0, score: 50, nearby: [] },
+  ])
+  assert.equal(rankTowns([50, 90, 80], towns).length, 3)
+})
+test('averages cover the hexes around a town and skip missing data', () => {
+  const values = [2, 4, 90, undefined, undefined]
+  const xy = [0, 0.03, 0.06, 1, 2].flatMap((lng) => [lng, 0])
+  // The third hex is over three miles from the first.
   assert.deepEqual(
-    rankTowns([50, 0, 90, 0, 80, 70, 0], {
-      // Town 0 has a busy center in a quiet area, town 1 the reverse. Town 2 has
-      // no data. Town 3's only neighbor without data is skipped.
-      lngs: [0, 0.03, 2, 2.03, 4, 6, 6.03],
-      centers: [0, 2, 4, 5],
-      quiet: { density: [900, 100, 100, 3000, none, 500, none], people: 500 },
-    }),
+    averagesAround(xy, [0, 3, -1], [(i) => values[i], () => 1]),
     [
-      { town: 3, i: 5, score: 70, people: 500, nearby: [] },
-      { town: 0, i: 0, score: 50, people: 500, nearby: [] },
+      [3, 1],
+      [undefined, 1],
+      [undefined, undefined],
     ],
   )
 })
-test('a town gets the average hills around it, only while they count', () => {
+test('a town gets the hills around it, only while they count', () => {
   const towns = {
-    // The third hex is over three miles out.
-    lngs: [0, 0.03, 0.06, 1],
-    centers: [0, 3],
-    hills: [0.2, 0.8, 1, 0.4],
+    lngs: [0, 1],
+    centers: [0, 1],
+    hills: [0.5, 0.4],
+    centerHills: [0.2, 0.4],
   }
-  const [hilly, flat] = rankTowns([60, 0, 0, 70], {
-    ...towns,
-    on: [0, terrainLayer],
-  })
-  assert.equal(hilly.town, 0)
-  assert.ok(Math.abs(hilly.hills - 0.5) < 1e-6)
   // Half the weight, so 30 points more terrain adds 15.
+  const [hilly, flat] = rankTowns([60, 70], { ...towns, on: [0, terrainLayer] })
+  assert.equal(hilly.town, 0)
   assert.ok(Math.abs(hilly.score - 75) < 1e-4)
   assert.equal(flat.score, 70)
-  assert.deepEqual(rankTowns([60, 0, 0, 70], towns), [
-    { town: 1, i: 3, score: 70, nearby: [] },
-    { town: 0, i: 0, score: 60, nearby: [] },
-  ])
+  assert.deepEqual(
+    rankTowns([60, 70], towns).map((p) => p.score),
+    [70, 60],
+  )
 })
 test('towns within five miles share an entry, even once the list is full', () => {
   const towns = {

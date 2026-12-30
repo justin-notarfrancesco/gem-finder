@@ -19,7 +19,8 @@ import { missesClimate, riskKeys, riskLevel, risks } from './climate'
 import {
   county,
   label,
-  placeName,
+  townOf,
+  townName,
   useDetails,
   type Details,
   type Grid,
@@ -47,12 +48,11 @@ import {
   townMiles,
   walkabilityLayer,
   walkPoints,
-  type Place,
   type Preference,
   type Result,
 } from './score'
 import { stateNames } from './StateFilter'
-import { densityAt, townNear } from './towns'
+import { densityAt, none, townNear } from './towns'
 import { closestShore } from './water'
 
 // How long settings take to reach the address bar.
@@ -71,24 +71,28 @@ type HexProps = {
 }
 export default function Detail({
   place,
-  entry,
+  town,
+  townScore,
   saved,
   save,
   close,
   ...hex
 }: HexProps & {
   place: number
-  // The Top 25 town scored at this hex, if any.
-  entry?: Place
+  // The town these details stand for, or -1, and its score under these settings.
+  town: number
+  townScore: number
   saved: boolean
   save: () => void
   close: () => void
 }) {
   const { g, i } = hex
+  const { prefs, quiet } = hex.settings
+  const centered = town >= 0 && g.centers[town] === i
   // What the town's own score averages around it, if anything.
   const averaged = [
-    entry?.hills !== undefined && 'hills',
-    entry?.people !== undefined && 'population',
+    centered && prefs[terrainLayer].on && 'hills',
+    centered && quiet.enabled && 'population',
   ].filter(Boolean)
   const { details: loaded, failed, retry } = useDetails(g, i)
   const { lively } = hex
@@ -100,14 +104,12 @@ export default function Detail({
   const score = hex.result.scores[i]
   const title = shared
     ? g.cities[place].join(', ')
-    : entry
-      ? placeName(g, entry)
+    : centered
+      ? townName(g, town)
       : label(g, i)
   // A town's center can share a hex that is mostly in the next town.
   const elsewhere =
-    !shared &&
-    entry !== undefined &&
-    entry.town !== (g.city[i] & 0x7fff)
+    !shared && centered && town !== townOf(g, i)
   return (
     <aside className="details floating" aria-label="Place details">
       <div className="row detail-top">
@@ -130,13 +132,19 @@ export default function Detail({
         </p>
       )}
       <div className="actions">
-        <button aria-pressed={saved} onClick={save}>
-          <Bookmark size={15} />
-          {saved ? 'Saved' : 'Save'}
-        </button>
+        {g.centers[town] >= 0 && (
+          <button
+            aria-pressed={saved}
+            aria-label={`Save ${townName(g, town)}`}
+            onClick={save}
+          >
+            <Bookmark size={15} />
+            {saved ? 'Town saved' : 'Save town'}
+          </button>
+        )}
         <CopyLink />
       </div>
-      {entry && averaged.length > 0 && (
+      {averaged.length > 0 && (
         <div className="scoreline town">
           <div>
             <strong>Town score</strong>
@@ -144,7 +152,13 @@ export default function Detail({
               Averages {averaged.join(' and ')} within {aroundMiles} miles
             </p>
           </div>
-          <Grade score={entry.score} />
+          <div>
+            {townScore >= 0 ? (
+              <Grade score={townScore} />
+            ) : (
+              <strong>{hex.result.total ? 'Ruled out' : 'Not scored'}</strong>
+            )}
+          </div>
         </div>
       )}
       <div className="scoreline">
@@ -162,7 +176,12 @@ export default function Detail({
         </div>
       </div>
       {details ? (
-        <Facts {...hex} d={details} entry={entry} />
+        <Facts
+          {...hex}
+          d={details}
+          listed={centered && townScore >= 0}
+          people={centered && quiet.enabled ? g.people[town] : undefined}
+        />
       ) : (
         <p className="pending" role="status">
           {failed ? (
@@ -274,8 +293,15 @@ function Facts({
   i,
   result,
   d,
-  entry,
-}: HexProps & { d: Details; entry?: Place }) {
+  listed,
+  people,
+}: HexProps & {
+  d: Details
+  // Whether the town centered here still has a score.
+  listed: boolean
+  // The density a limit holds that town to.
+  people?: number
+}) {
   const {
     prefs,
     urban,
@@ -348,7 +374,7 @@ function Facts({
           <strong>
             {!why.length
               ? 'Not scored'
-              : entry
+              : listed
                 ? 'Why this spot is gray on the map'
                 : 'Why it didn’t make the cut'}
           </strong>
@@ -461,9 +487,9 @@ function Facts({
               : density.toLocaleString('en-US')}
           </strong>
         </div>
-        {entry?.people !== undefined && (
+        {people !== undefined && people !== none && (
           <p>
-            {Math.round(entry.people).toLocaleString('en-US')} on average within{' '}
+            {people.toLocaleString('en-US')} on average within{' '}
             {aroundMiles} miles of the town center
           </p>
         )}

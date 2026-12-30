@@ -4,7 +4,6 @@ import {
   layerCount,
   livelyLayer,
   startsOff,
-  terrainLayer,
   type airportDefaults,
   type Preference,
 } from './score.ts'
@@ -41,8 +40,7 @@ export type Plan = {
   // The starting preferences share one ready-made score, whatever is filtered.
   scored: boolean
   files: ColumnFile[]
-  // What the map can go without at first. The shared score comes without its
-  // layers, but ranking towns takes the terrain around them.
+  // What the map can go without at first.
   later: ColumnFile[]
 }
 
@@ -85,5 +83,5 @@ export function plan(s: Settings): Plan {
     for (let j = 0; j < layerCount; j++)
       if (prefs[j].on) files.push(`layer-${j}`)
   if (narrowsTowns(s)) files.push('towns')
-  return { scored, files, later: scored ? [`layer-${terrainLayer}`] : [] }
+  return { scored, files, later: [] }
 }

@@ -55,8 +55,13 @@ export type Grid = Manifest & {
   search: Int32Array
   // The hex each town is scored at, or -1.
   centers: Int32Array
+  // What surrounds each town. See scripts/around.mjs.
+  hills: Float64Array
+  centerHills: Float64Array
+  people: Uint32Array
   // These arrive when something needs them. See plan.ts.
   results: Partial<Record<PresetKey, Result>>
+  townResults: Partial<Record<PresetKey, Float32Array>>
   scores?: Float32Array
   values: Float32Array
   urban?: UrbanIndex
@@ -70,7 +75,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-16', init)
+  const r = await fetch('/data/' + name + '?v=towns-17', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -105,14 +110,15 @@ export const basemap = get('base.geojson', { priority: 'low' })
 basemap.catch(() => {})
 
 // Results store one more than the tenths shown on screen, and 0 for hidden.
+const fromShown = (shown: Uint32Array) =>
+  Float32Array.from(shown, (v) => (v ? (v - 1) / 10 : -1))
 function finished(g: Manifest, key: PresetKey, shown: Uint32Array): Result {
   const { top, count, total } = g.presets.find((p) => p.key === key)!
-  const scores = Float32Array.from(shown, (v) => (v ? (v - 1) / 10 : -1))
-  return { scores, top, count, total }
+  return { scores: fromShown(shown), top, count, total }
 }
 
 export async function load(): Promise<Grid> {
-  const [manifest, core, { cities, counties }, towns, targets, [centers]] =
+  const [manifest, core, { cities, counties }, towns, targets, townColumns] =
     await Promise.all([
       get('grid.json').then((r) => r.json() as Promise<Manifest>),
       columns('core'),
@@ -126,10 +132,11 @@ export async function load(): Promise<Grid> {
   if (
     core.some((column) => column.length !== n) ||
     targets.byteLength !== 4 * cities.length ||
-    centers.length !== cities.length
+    townColumns.some((column) => column.length !== cities.length)
   )
     throw Error('Dataset mismatch')
   const { key } = presets[0]
+  const [centers, hills, centerHills, people, townsShown] = townColumns
   const later = () => ({ tenths: new Uint32Array(0) })
   return {
     ...manifest,
@@ -144,7 +151,11 @@ export async function load(): Promise<Grid> {
     search: new Int32Array(targets),
     // Stored one higher, so 0 can mean none.
     centers: Int32Array.from(centers, (v) => v - 1),
+    hills: Float64Array.from(hills, (v) => v / 10000),
+    centerHills: Float64Array.from(centerHills, (v) => v / 10000),
+    people,
     results: { [key]: finished(manifest, key, shown) },
+    townResults: { [key]: fromShown(townsShown) },
     values: new Float32Array(n * layerCount),
     water: {
       ocean: later(),
@@ -192,7 +203,7 @@ async function fetchColumn(g: Grid, file: ColumnFile) {
     g.lively = { index, tenths, file: names }
   }
   else {
-    const [column] = await columns(file)
+    const [column, byTown] = await columns(file)
     if (column.length !== g.n) throw Error(file + ' mismatch')
     const [kind, name] = file.split('-')
     if (kind === 'layer') {
@@ -206,6 +217,7 @@ async function fetchColumn(g: Grid, file: ColumnFile) {
     } else if (kind === 'preset') {
       const key = name as PresetKey
       g.results[key] = finished(g, key, column)
+      g.townResults[key] = fromShown(byTown)
     } else if (kind === 'shore') {
       const { inland, ...open } = g.water
       const shores: Record<string, { tenths: ArrayLike<number> }> = {
@@ -363,7 +375,10 @@ export function label(g: Grid, i: number) {
   if (code === 0xffff) return county(g, i)
   return (code & 0x8000 ? 'Near ' : '') + g.cities[code & 0x7fff].join(', ')
 }
-export const placeName = (g: Grid, { town }: Place) => g.cities[town].join(', ')
+export const townName = (g: Grid, town: number) => g.cities[town].join(', ')
+// The town a hex goes by, or -1. A few hexes have none.
+export const townOf = (g: Grid, i: number) =>
+  g.city[i] === 0xffff ? -1 : g.city[i] & 0x7fff
 // The other towns in a Top 25 entry, best first. The state is only worth
 // repeating when it changes.
 export function nearbyNames(g: Grid, { town, nearby }: Place) {
@@ -392,7 +407,10 @@ export function useApart(
     if (readyMade || scored) return readyMade
     return setsApart(
       places.map((p) =>
-        townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
+        townRow(
+          values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
+          g.hills[p.town],
+        ),
       ),
       prefs,
     )
@@ -407,7 +425,7 @@ export function useApart(
         const row = p.i % g.chunk
         return townRow(
           values.subarray(row * layerCount, (row + 1) * layerCount),
-          p,
+          g.hills[p.town],
         )
       }),
     ).then(

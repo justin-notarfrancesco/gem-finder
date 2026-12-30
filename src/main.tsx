@@ -46,7 +46,8 @@ import {
   load,
   locateCell,
   nearbyNames,
-  placeName,
+  townName,
+  townOf,
   useApart,
   useColumns,
   type Grid,
@@ -77,8 +78,8 @@ import {
   livelyLayer,
   names,
   stateMask,
-  terrainLayer,
   topPlaces,
+  townScores,
   type Apart,
   type Preference,
 } from './score'
@@ -128,6 +129,8 @@ function App({ g }: { g: Grid }) {
   const [tab, setTab] = useState<Tab>('filters')
   const [selected, select] = useState(opening.selected),
     [place, setPlace] = useState(-1),
+    // The town picked from a list or search, or -1 for a hex on the map.
+    [picked, setPicked] = useState(-1),
     [target, setTarget] = useState<Target | null>(
       opening.selected >= 0 ? { i: opening.selected } : null,
     )
@@ -171,7 +174,7 @@ function App({ g }: { g: Grid }) {
     },
   })
 
-  const { prefs, urban, airport, water, quiet, climate, town } = choices
+  const { prefs, urban, airport, water, quiet, climate } = choices
   function update(next: (c: Choices) => Choices) {
     performance.mark('filter-input')
     setChoices(next)
@@ -209,7 +212,7 @@ function App({ g }: { g: Grid }) {
   // The map keeps its last settings until the data for new ones arrives.
   const needed = useMemo(() => plan(settings), [settings])
   const { ready, failed, retry } = useColumns(g, needed.files)
-  const later = useColumns(g, needed.later)
+  useColumns(g, needed.later)
   const [shown, show] = useState(settings)
   // An opening link can need data the map doesn't have yet.
   const [started, start] = useState(ready)
@@ -278,23 +281,30 @@ function App({ g }: { g: Grid }) {
     [open, crowded],
   )
   const readyMade = g.presets.find((p) => p.key === finished)
-  // The shared score arrives before the terrain its town ranking needs.
-  const rankable =
-    !!readyMade || !scored || g.arrived.has(`layer-${terrainLayer}`)
-  const places = useMemo(
+  const byTown = useMemo(
     () =>
-      readyMade?.places ??
-      (rankable
-        ? topPlaces(
+      finished
+        ? g.townResults[finished]!
+        : townScores(
             open.scores,
-            values,
             drawn.prefs,
             g,
-            crowded && { density: g.density!, people: drawn.quiet.people },
-          )
-        : []),
-    [g, readyMade, rankable, open, crowded, values, drawn.prefs, drawn.quiet],
+            drawn.quiet.enabled ? drawn.quiet.people : undefined,
+          ),
+    [g, finished, open, drawn.prefs, drawn.quiet],
   )
+  const places = useMemo(
+    () => readyMade?.places ?? topPlaces(byTown, drawn.prefs, g),
+    [g, readyMade, byTown, drawn.prefs],
+  )
+  // The town the open details stand for: the one picked, else the listed one
+  // centered there, else the one the hex goes by.
+  const town =
+    selected < 0
+      ? -1
+      : picked >= 0
+        ? picked
+        : (places.find((p) => p.i === selected)?.town ?? townOf(g, selected))
   const apart = useApart(
     g,
     values,
@@ -357,6 +367,7 @@ function App({ g }: { g: Grid }) {
       written.current = q.toString()
       setChoices(next.choices)
       setPlace(-1)
+      setPicked(-1)
       select((old) => {
         if (old !== next.selected) setTarget({ i: next.selected })
         return next.selected
@@ -368,11 +379,12 @@ function App({ g }: { g: Grid }) {
 
   // Whether closing the current place should bring back the phone panel.
   const cameFromSheet = useRef(false)
-  function choose(i: number, zoom = false, place = -1) {
+  function choose(i: number, zoom = false, place = -1, town = place) {
     // Moving on to another place keeps the way back.
     cameFromSheet.current =
       i >= 0 && (sheet || (selected >= 0 && cameFromSheet.current))
     setPlace(place)
+    setPicked(town)
     select(i)
     setSheet(false)
     if (i >= 0 && zoom) setTarget({ i })
@@ -523,7 +535,7 @@ function App({ g }: { g: Grid }) {
                   change={(v) => change(j, v)}
                 >
                   {j === livelyLayer && (
-                    <TownFilter settings={town} update={set('town')} />
+                    <TownFilter settings={choices.town} update={set('town')} />
                   )}
                 </PreferenceRow>
               ))}
@@ -579,15 +591,7 @@ function App({ g }: { g: Grid }) {
           )}
           {!places.length && (
             <p className="empty">
-              {!rankable ? (
-                later.failed ? (
-                  <button className="link" onClick={later.retry}>
-                    Couldn’t rank the towns. Try again
-                  </button>
-                ) : (
-                  'Ranking towns…'
-                )
-              ) : result.total
+              {result.total
                 ? 'No towns match your choices.'
                 : 'Set at least one preference to Want or Must have under Filters to rank towns.'}
             </p>
@@ -596,11 +600,11 @@ function App({ g }: { g: Grid }) {
             {places.map((p, k) => (
               <li key={p.town}>
                 <button
-                  onClick={() => choose(p.i, true)}
+                  onClick={() => choose(p.i, true, -1, p.town)}
                   className={selected === p.i ? 'chosen' : ''}
                 >
                   <span className="place">
-                    <strong>{placeName(g, p)}</strong>
+                    <strong>{townName(g, p.town)}</strong>
                     <small>
                       {p.nearby.length
                         ? `With ${nearbyNames(g, p)}`
@@ -619,8 +623,8 @@ function App({ g }: { g: Grid }) {
         </div>
         <div {...panelProps('saved')}>
           <div className="section-title row">
-            <h2>Saved places</h2>
-            {saved.length > 0 && <span className="muted">Gem score</span>}
+            <h2>Saved towns</h2>
+            {saved.length > 0 && <span className="muted">Town score</span>}
           </div>
           <Saved
             g={g}
@@ -628,8 +632,9 @@ function App({ g }: { g: Grid }) {
             prefs={drawn.prefs}
             lively={lively}
             saved={saved}
-            selected={selected}
-            choose={(i) => choose(i, true)}
+            scores={byTown}
+            selected={selected === g.centers[town] ? town : -1}
+            choose={(t) => choose(g.centers[t], true, -1, t)}
             remove={toggleSaved}
           />
         </div>
@@ -691,12 +696,13 @@ function App({ g }: { g: Grid }) {
             settings={drawn}
             lively={lively}
             place={place}
-            entry={places.find((p) => p.i === selected)}
+            town={town}
+            townScore={byTown[town]}
             g={g}
             i={selected}
             result={result}
-            saved={saved.includes(selected)}
-            save={() => toggleSaved(selected)}
+            saved={saved.includes(town)}
+            save={() => toggleSaved(town)}
             close={closeDetails}
           />
         )}

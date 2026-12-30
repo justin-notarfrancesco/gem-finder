@@ -22,6 +22,7 @@ import {
   setsApart,
   topPlaces,
   townRow,
+  townScores,
 } from '../src/score.ts'
 import { impactOf } from '../src/impact.ts'
 import { climateDefaults } from '../src/climate.ts'
@@ -42,7 +43,11 @@ const g = JSON.parse(read('public/data', 'grid.json'))
 const { count: n, vertices, scale } = JSON.parse(read('data', 'grid.json'))
 const grid = source('grid.bin')
 const [cells, city, county, opening] = packed('core')
-const centers = Int32Array.from(packed('centers')[0], (v) => v - 1)
+const [centerColumn, hillColumn, ownColumn, people, openingTowns] =
+  packed('centers')
+const centers = Int32Array.from(centerColumn, (v) => v - 1)
+const hills = Float64Array.from(hillColumn, (v) => v / 10000)
+const centerHills = Float64Array.from(ownColumn, (v) => v / 10000)
 const raw = new Float32Array(source('raw.bin'))
 const metrics = new Float32Array(source('metrics.bin'))
 const values = new Float32Array(n * layerCount)
@@ -135,7 +140,9 @@ test('ready-made presets show the same scores, order and count as scoring them',
       ),
     )
     const { scores, ...rest } = exact
-    const [shown] = k ? packed('preset-' + key) : [opening]
+    const [shown, townsShown] = k
+      ? packed('preset-' + key)
+      : [opening, openingTowns]
     // The counts have to match what the app would work out with every file.
     const impact = impactOf(
       {
@@ -157,25 +164,29 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
-    const places = topPlaces(
+    const towns = { xy, centers, hills, centerHills, people, downtowns: g.downtowns }
+    const byTown = townScores(
       calculate(
         g.floors,
         values,
         prefs,
         airportMask(tenths, airport, exclusions(areas, urban)),
       ).scores,
-      values,
       prefs,
-      { xy, centers, downtowns: g.downtowns },
-      quiet.enabled ? { density, people: quiet.people } : undefined,
+      towns,
+      quiet.enabled ? quiet.people : undefined,
     )
+    const places = topPlaces(byTown, prefs, towns)
     assert.deepEqual(g.presets[k], {
       key,
       ...rest,
       places,
       apart: setsApart(
         places.map((p) =>
-          townRow(values.subarray(p.i * layerCount, (p.i + 1) * layerCount), p),
+          townRow(
+            values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
+            hills[p.town],
+          ),
         ),
         prefs,
       ),
@@ -185,6 +196,10 @@ test('ready-made presets show the same scores, order and count as scoring them',
       const score = shown[i] ? (shown[i] - 1) / 10 : -1
       if (score.toFixed(1) !== scores[i].toFixed(1)) assert.fail(`${key} ${i}`)
     }
+    byTown.forEach((exact, t) => {
+      const score = townsShown[t] ? (townsShown[t] - 1) / 10 : -1
+      if (score.toFixed(1) !== exact.toFixed(1)) assert.fail(`${key} town ${t}`)
+    })
   })
 })
 test('mountain towns are mostly indie downtowns, and cities are scored downtown', () => {
@@ -294,7 +309,6 @@ test('only the choices in use are downloaded', () => {
   )
   const ohio = { excluded: new Set(['OH']) }
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])
-  assert.deepEqual(plan(settings(ohio)).later, ['layer-5'])
   assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
     'urban',
     'airport',
