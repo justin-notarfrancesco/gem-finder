@@ -286,7 +286,12 @@ function App({ g }: { g: Grid }) {
     return () => window.removeEventListener('popstate', onBack)
   }, [g, states])
 
+  // Whether closing the current place should bring back the phone panel.
+  const cameFromSheet = useRef(false)
   function choose(i: number, zoom = false, place = -1) {
+    // Moving on to another place keeps the way back.
+    cameFromSheet.current =
+      i >= 0 && (sheet || (selected >= 0 && cameFromSheet.current))
     setPlace(place)
     select(i)
     setSheet(false)
@@ -295,6 +300,12 @@ function App({ g }: { g: Grid }) {
   function closeDetails() {
     select(-1)
     setTarget({ i: -1 })
+    if (cameFromSheet.current) setSheet(true)
+    cameFromSheet.current = false
+  }
+  function closeSheet() {
+    cameFromSheet.current = false
+    setSheet(false)
   }
   const closeWelcome = useCallback(() => {
     write('welcomed', '1')
@@ -308,7 +319,7 @@ function App({ g }: { g: Grid }) {
         !document.querySelector('dialog[open]')
       ) {
         if (selected >= 0) closeDetails()
-        setSheet(false)
+        else closeSheet()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -393,7 +404,7 @@ function App({ g }: { g: Grid }) {
           <button
             className="icon sheet-only"
             aria-label="Close panel"
-            onClick={() => setSheet(false)}
+            onClick={closeSheet}
           >
             <X />
           </button>
@@ -594,7 +605,7 @@ function App({ g }: { g: Grid }) {
           sheet={sheet && (tall ? 'tall' : 'half')}
           choose={choose}
           chooseState={(code) => {
-            closeDetails()
+            choose(-1)
             set('states')([code])
             setTarget({ i: -1, state: code })
           }}
