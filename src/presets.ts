@@ -47,11 +47,11 @@ export const presets: {
   {
     key: 'town',
     title: 'Small-town gem',
-    note: 'Hilly places near trails, in or a short drive from a lively, independent downtown.',
+    note: 'Hilly places near trails, coffee and libraries, in or a short drive from a lively, independent downtown.',
     settings: () => ({
       prefs: defaults().map((p, j) => ({
         ...p,
-        on: [livelyLayer, terrainLayer, hikingLayer].includes(j),
+        on: [3, 4, livelyLayer, terrainLayer, hikingLayer].includes(j),
         required: j === livelyLayer,
       })),
       airport: { enabled: true, miles: 120 },

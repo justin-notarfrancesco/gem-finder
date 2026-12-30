@@ -165,7 +165,7 @@ test('Top 25 entries go by their lively downtown, and big cities keep their name
   const { cities } = JSON.parse(read('data', 'labels.json'))
   const entries = (key) => g.presets.find((p) => p.key === key).places
   const titles = entries('town').map((p) => cities[p.downtown]?.join(', '))
-  for (const name of ['Black Mountain, NC', 'Ithaca, NY', 'Jim Thorpe, PA'])
+  for (const name of ['Black Mountain, NC', 'Ithaca, NY', 'Lambertville, NJ'])
     assert.ok(titles.includes(name), name)
   const boston = entries('metroburb').find(
     ({ i }) => cities[city[i] & 0x7fff]?.join(', ') === 'Boston, MA',
@@ -258,6 +258,8 @@ test('only the choices in use are downloaded', () => {
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])
   assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
     'airport',
+    'layer-3',
+    'layer-4',
     'layer-5',
     'layer-7',
     'layer-8',
