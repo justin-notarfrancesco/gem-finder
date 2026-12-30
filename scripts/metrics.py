@@ -31,6 +31,10 @@ ENOUGH = np.array([2, 5])
 # Overture's lowest confidence for a record to count. Libraries go a little lower,
 # because many real ones fall just short of the usual cutoff.
 CONFIDENCE, LIBRARY_CONFIDENCE = 0.65, 0.6
+# Libraries Overture puts in the wrong town, by normalized name and wrong location.
+# A corrected location counts again. Eagle Rock, MO is 30 miles west of this point
+# in Branson.
+MISPLACED = [("eaglerockbranchlibrary", -93.22367, 36.64318)]
 GROCERS = {"aldi": "ALDI", "lidl": "Lidl"}
 GROCERY_CATEGORIES = (
     "grocery_store",
@@ -182,6 +186,11 @@ def inventory():
         ):
             j, name = 1, "Target"
         elif category == "library" and "littlefreelibrar" not in title:
+            if any(
+                title == t and abs(x - lon) < 0.01 and abs(y - lat) < 0.01
+                for t, lon, lat in MISPLACED
+            ):
+                continue
             j = 3
         elif category == "coffee_shop" or (
             category == "cafe"
