@@ -3,11 +3,13 @@ import { X } from 'lucide-react'
 
 export default function Dialog({
   title,
+  lead,
   className,
   close,
   children,
 }: {
   title: string
+  lead?: ReactNode
   className?: string
   close: () => void
   children: ReactNode
@@ -29,7 +31,10 @@ export default function Dialog({
     >
       <article>
         <div className="row">
-          <h2>{title}</h2>
+          <div>
+            {lead}
+            <h2>{title}</h2>
+          </div>
           <button
             className="icon"
             onClick={() => ref.current!.close()}

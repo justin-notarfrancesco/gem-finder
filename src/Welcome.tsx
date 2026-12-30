@@ -17,6 +17,15 @@ export default function Welcome({
   return (
     <Dialog
       title="What kind of place are you looking for?"
+      lead={
+        <div className="intro">
+          <img src="/gem.svg" alt="" width={34} height={34} />
+          <div>
+            <strong>Gem Finder</strong>
+            <span>Places to live, scored your way</span>
+          </div>
+        </div>
+      }
       className="welcome"
       close={close}
     >
