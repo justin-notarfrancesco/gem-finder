@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { clearGap, enoughVenues, epaMinimum, groupMiles, hillMiles, needMiles, townMiles, venueFade } from './score'
+import { aroundMiles, clearGap, enoughVenues, epaMinimum, groupMiles, needMiles, townMiles, venueFade } from './score'
 
 function Author() {
   return (
@@ -44,10 +44,12 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       <h3>Top 25</h3>
       <p>
         Each town is scored at its indie downtown, or at its center if it has
-        none. Hilly terrain averages the hexes within {hillMiles} miles, so a
-        town in a valley gets credit for the hills around it. The score can
-        differ from the color of any one hex. If that spot is ruled out, the
-        closest one left in town is used. Towns within {groupMiles} miles of
+        none. Hilly terrain averages the hexes within {aroundMiles} miles, so a
+        town in a valley gets credit for the hills around it. Quiet
+        surroundings averages the same area, so a quiet town can have a busy
+        center that is gray on the map. If any other filter or must-have rules
+        out the center, the town is left out. The score can differ from the
+        color of any one hex. Towns within {groupMiles} miles of
         each other share an entry, named for the indie downtown while Indie
         towns counts, or else for the best one. A note marks the preference
         where a town most

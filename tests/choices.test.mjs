@@ -150,7 +150,7 @@ test('impact counts what each filter hides and what only it hides', () => {
   )
 })
 // Ranks towns along the equator, where 0.06 degrees is about 4.1 miles.
-function rankTowns(scores, { lngs, on = [0], hills = [], limit, ...towns }) {
+function rankTowns(scores, { lngs, on = [0], hills = [], quiet, limit, ...towns }) {
   const values = new Float32Array(scores.length * layerCount)
   hills.forEach((v, i) => (values[i * layerCount + terrainLayer] = v))
   return topPlaces(
@@ -158,28 +158,38 @@ function rankTowns(scores, { lngs, on = [0], hills = [], limit, ...towns }) {
     values,
     defaults().map((p, j) => ({ ...p, on: on.includes(j) })),
     { xy: lngs.flatMap((lng) => [lng, 0]), downtowns: [], ...towns },
+    quiet,
     limit,
   )
 }
-test('each town is scored at its center, or the closest hex left inside it', () => {
-  const near = 0x8000
+test('each town is scored at its center, and left out if that is ruled out', () => {
   assert.deepEqual(
-    rankTowns([50, 90, -1, 70, 80, 99, 95, -1], {
-      // Town 1 is ruled out at its center. Its best hex is farther than another,
-      // and the closest is outside it. Town 2 has nothing left inside.
-      city: [0, 0, 1, 1 | near, 1, 1, 0xffff, 2],
-      lngs: [0, 0.2, 2, 2.01, 2.1, 2.2, 5, 7],
-      centers: [0, 2, 7, -1],
+    // Town 1 has a better hex next to its center.
+    rankTowns([50, -1, 99, 70], { lngs: [0, 2, 2.02, 4], centers: [0, 1, 3, -1] }),
+    [
+      { town: 2, i: 3, score: 70, nearby: [] },
+      { town: 0, i: 0, score: 50, nearby: [] },
+    ],
+  )
+})
+test('a density limit holds towns to the average around them', () => {
+  const none = 0xffff
+  assert.deepEqual(
+    rankTowns([50, 0, 90, 0, 80, 70, 0], {
+      // Town 0 has a busy center in a quiet area, town 1 the reverse. Town 2 has
+      // no data. Town 3's only neighbor without data is skipped.
+      lngs: [0, 0.03, 2, 2.03, 4, 6, 6.03],
+      centers: [0, 2, 4, 5],
+      quiet: { density: [900, 100, 100, 3000, none, 500, none], people: 500 },
     }),
     [
-      { town: 1, i: 4, score: 80, nearby: [] },
-      { town: 0, i: 0, score: 50, nearby: [] },
+      { town: 3, i: 5, score: 70, people: 500, nearby: [] },
+      { town: 0, i: 0, score: 50, people: 500, nearby: [] },
     ],
   )
 })
 test('a town gets the average hills around it, only while they count', () => {
   const towns = {
-    city: [0, 0, 0, 1],
     // The third hex is over three miles out.
     lngs: [0, 0.03, 0.06, 1],
     centers: [0, 3],
@@ -201,7 +211,6 @@ test('a town gets the average hills around it, only while they count', () => {
 })
 test('towns within five miles share an entry, even once the list is full', () => {
   const towns = {
-    city: [0, 1, 2, 3, 4],
     lngs: [0, 0.06, 0.08, 0.13, 1],
     centers: [0, 1, 2, 3, 4],
   }
@@ -219,7 +228,6 @@ test('towns within five miles share an entry, even once the list is full', () =>
 })
 test('a downtown lists its neighbors at its own score while indie towns count', () => {
   const towns = {
-    city: [0, 1, 2],
     lngs: [0, 0.04, 0.3],
     centers: [0, 1, 2],
     downtowns: [1],

@@ -1,3 +1,5 @@
+import { none } from './towns.ts'
+
 export type Preference = {
   on: boolean
   weight: number
@@ -209,10 +211,11 @@ export type Place = {
   score: number
   // Average terrain credit around the hex, while that layer counts.
   hills?: number
+  // Average residents per square mile around it, while there is a limit.
+  people?: number
   nearby: number[]
 }
 export type Locations = {
-  city: ArrayLike<number>
   xy: ArrayLike<number>
   // The hex at each town's strongest indie downtown or center, or -1.
   centers: ArrayLike<number>
@@ -233,12 +236,13 @@ export function milesApart(
   const x = (lng - otherLng) * Math.cos(((lat + otherLat) / 2) * radians)
   return Math.hypot(x, lat - otherLat) * radians * 3958.8
 }
-// Towns often sit on flat ground below the hills people go there for, so a town
-// gets the average terrain this many miles around it.
-export const hillMiles = 3
-// Hexes sorted into squares wider than hillMiles anywhere on the map, so averaging
-// only checks nine of them. Neither centers nor terrain ever change, so both the
-// squares and the averages are kept.
+// One hex says little about a town's surroundings. A town often sits on flat
+// ground below its hills, and an airfield can look quiet in the middle of a city.
+// So terrain and density are averaged this many miles around a town.
+export const aroundMiles = 3
+// Hexes sorted into squares wider than aroundMiles anywhere on the map, so averaging
+// only checks nine of them. None of the data ever changes, so the squares and
+// the averages are kept.
 type Surroundings = {
   column: (lng: number) => number
   row: (lat: number) => number
@@ -246,7 +250,8 @@ type Surroundings = {
   // Where each square's hexes start in the list.
   starts: Int32Array
   hexes: Int32Array
-  averages: Map<number, number>
+  hills: Map<number, number>
+  people: Map<number, number>
 }
 const known = new WeakMap<object, Surroundings>()
 function surroundings(xy: ArrayLike<number>) {
@@ -274,13 +279,27 @@ function surroundings(xy: ArrayLike<number>) {
   const next = starts.slice()
   const hexes = new Int32Array(n)
   for (let i = 0; i < n; i++) hexes[next[square(i)]++] = i
-  const made = { column, row, columns, starts, hexes, averages: new Map() }
+  const made: Surroundings = {
+    column,
+    row,
+    columns,
+    starts,
+    hexes,
+    hills: new Map(),
+    people: new Map(),
+  }
   known.set(xy, made)
   return made
 }
-function hillsAround(xy: ArrayLike<number>, values: Float32Array, i: number) {
+function averageAround(
+  xy: ArrayLike<number>,
+  i: number,
+  measure: 'hills' | 'people',
+  // Undefined where there is nothing to count.
+  value: (j: number) => number | undefined,
+) {
   const s = surroundings(xy)
-  const kept = s.averages.get(i)
+  const kept = s[measure].get(i)
   if (kept !== undefined) return kept
   const lng = xy[2 * i],
     lat = xy[2 * i + 1]
@@ -295,64 +314,51 @@ function hillsAround(xy: ArrayLike<number>, values: Float32Array, i: number) {
       k++
     ) {
       const j = s.hexes[k]
-      if (milesApart(xy[2 * j], xy[2 * j + 1], lng, lat) > hillMiles) continue
-      sum += credit(values[j * layerCount + terrainLayer])
+      if (milesApart(xy[2 * j], xy[2 * j + 1], lng, lat) > aroundMiles) continue
+      const v = value(j)
+      if (v === undefined) continue
+      sum += v
       count++
     }
-  const average = sum / count
-  s.averages.set(i, average)
+  // Without any population data, a town can't be shown to be quiet.
+  const average = count ? sum / count : Infinity
+  s[measure].set(i, average)
   return average
 }
-// The hex each town is scored at: its center, or if that is ruled out, the
-// closest hex left inside the town. -1 if there is none.
-function townHexes(
-  scores: Float32Array,
-  { city, xy, centers }: Locations,
-) {
-  const hexes = Int32Array.from(centers, (i) => (i >= 0 && scores[i] >= 0 ? i : -1))
-  const reach = new Float64Array(centers.length).fill(Infinity)
-  for (let i = 0; i < scores.length; i++) {
-    const town = city[i]
-    // The high bit marks a hex near a town but outside it.
-    if (scores[i] < 0 || town & 0x8000) continue
-    const start = centers[town]
-    if (!(start >= 0) || scores[start] >= 0) continue
-    const away = milesApart(
-      xy[2 * i],
-      xy[2 * i + 1],
-      xy[2 * start],
-      xy[2 * start + 1],
-    )
-    if (away >= reach[town]) continue
-    reach[town] = away
-    hexes[town] = i
-  }
-  return hexes
-}
-// The best towns. Every town is scored the same way, whatever the settings.
+// The best towns. Every town is scored at its center, whatever the settings, and
+// left out if that hex is ruled out.
 export function topPlaces(
+  // Any density limit has to be left out of these, since towns are held to it by
+  // their surroundings instead.
   scores: Float32Array,
   // Only the terrain layer is read, and only while it counts.
   values: Float32Array,
   prefs: Preference[],
   g: Locations,
+  quiet?: { density: ArrayLike<number>; people: number },
   limit = 25,
 ): Place[] {
-  const { xy, downtowns } = g
+  const { xy, centers, downtowns } = g
   const total = prefs.reduce((sum, p) => sum + (p.on ? p.weight : 0), 0)
   const terrain = prefs[terrainLayer]
   const towns: Place[] = []
-  townHexes(scores, g).forEach((i, town) => {
-    if (i < 0) return
-    if (!terrain.on) {
-      towns.push({ town, i, score: scores[i], nearby: [] })
-      return
+  for (let town = 0; town < centers.length; town++) {
+    const i = centers[town]
+    if (!(i >= 0) || !(scores[i] >= 0)) continue
+    const place: Place = { town, i, score: scores[i], nearby: [] }
+    if (quiet) {
+      place.people = averageAround(xy, i, 'people', (j) =>
+        quiet.density[j] === none ? undefined : quiet.density[j],
+      )
+      if (place.people > quiet.people) continue
     }
-    const hills = hillsAround(xy, values, i)
-    const own = credit(values[i * layerCount + terrainLayer])
-    const score = scores[i] + (100 * terrain.weight * (hills - own)) / total
-    towns.push({ town, i, score, hills, nearby: [] })
-  })
+    if (terrain.on) {
+      const hills = (j: number) => credit(values[j * layerCount + terrainLayer])
+      place.hills = averageAround(xy, i, 'hills', hills)
+      place.score += (100 * terrain.weight * (place.hills - hills(i))) / total
+    }
+    towns.push(place)
+  }
   towns.sort((a, b) => b.score - a.score || a.town - b.town)
   const closest = (list: Place[], { i }: Place) => {
     let found: Place | undefined,

@@ -157,12 +157,18 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
-    const places = topPlaces(scores, values, prefs, {
-      city,
-      xy,
-      centers,
-      downtowns: g.downtowns,
-    })
+    const places = topPlaces(
+      calculate(
+        g.floors,
+        values,
+        prefs,
+        airportMask(tenths, airport, exclusions(areas, urban)),
+      ).scores,
+      values,
+      prefs,
+      { xy, centers, downtowns: g.downtowns },
+      quiet.enabled ? { density, people: quiet.people } : undefined,
+    )
     assert.deepEqual(g.presets[k], {
       key,
       ...rest,

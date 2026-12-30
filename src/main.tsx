@@ -229,13 +229,13 @@ function App({ g }: { g: Grid }) {
     [g, g.urban, drawn.urban, stateFlags],
   )
   // A finished preset already accounts for its own filters.
+  // Quiet surroundings stays apart, since towns meet it by a wider area.
   const filtered = useMemo(() => {
     if (finished) return undefined
     let flags = mask
     if (g.airportTenths)
       flags = airportMask(g.airportTenths, drawn.airport, flags)
     flags = waterMask(g.water, drawn.water, flags)
-    if (g.density) flags = quietMask(g.density, drawn.quiet, flags)
     return climateMask(g.climate, drawn.climate, flags)
   }, [
     g,
@@ -243,7 +243,6 @@ function App({ g }: { g: Grid }) {
     mask,
     drawn.airport,
     drawn.water,
-    drawn.quiet,
     drawn.climate,
   ])
   // Someone's own town limits rescore that layer. New layers can arrive with any
@@ -260,7 +259,7 @@ function App({ g }: { g: Grid }) {
     () => withLively(g.values, lively),
     [g, lively, drawn.prefs],
   )
-  const result = useMemo(
+  const open = useMemo(
     () =>
       finished
         ? g.results[finished]!
@@ -269,6 +268,15 @@ function App({ g }: { g: Grid }) {
           : calculate(g.floors, values, drawn.prefs, filtered),
     [g, values, finished, scored, drawn.prefs, filtered],
   )
+  const crowded = useMemo(
+    () =>
+      finished || !g.density ? undefined : quietMask(g.density, drawn.quiet),
+    [g, g.density, finished, drawn.quiet],
+  )
+  const result = useMemo(
+    () => (crowded ? hide(open.scores, open.total, crowded) : open),
+    [open, crowded],
+  )
   const readyMade = g.presets.find((p) => p.key === finished)
   // The shared score arrives before the terrain its town ranking needs.
   const rankable =
@@ -276,8 +284,16 @@ function App({ g }: { g: Grid }) {
   const places = useMemo(
     () =>
       readyMade?.places ??
-      (rankable ? topPlaces(result.scores, values, drawn.prefs, g) : []),
-    [g, readyMade, rankable, result, values, drawn.prefs],
+      (rankable
+        ? topPlaces(
+            open.scores,
+            values,
+            drawn.prefs,
+            g,
+            crowded && { density: g.density!, people: drawn.quiet.people },
+          )
+        : []),
+    [g, readyMade, rankable, open, crowded, values, drawn.prefs, drawn.quiet],
   )
   const apart = useApart(
     g,

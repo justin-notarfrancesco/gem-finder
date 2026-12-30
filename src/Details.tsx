@@ -41,7 +41,7 @@ import {
   livelyLayer,
   venueFade,
   names,
-  hillMiles,
+  aroundMiles,
   rawText,
   terrainLayer,
   townMiles,
@@ -85,6 +85,11 @@ export default function Detail({
   close: () => void
 }) {
   const { g, i } = hex
+  // What the town's own score averages around it, if anything.
+  const averaged = [
+    entry?.hills !== undefined && 'hills',
+    entry?.people !== undefined && 'population',
+  ].filter(Boolean)
   const { details: loaded, failed, retry } = useDetails(g, i)
   const { lively } = hex
   const details = useMemo(
@@ -131,18 +136,20 @@ export default function Detail({
         </button>
         <CopyLink />
       </div>
-      {entry?.hills !== undefined && (
+      {entry && averaged.length > 0 && (
         <div className="scoreline town">
           <div>
             <strong>Town score</strong>
-            <p>Averages hills within {hillMiles} miles</p>
+            <p>
+              Averages {averaged.join(' and ')} within {aroundMiles} miles
+            </p>
           </div>
           <Grade score={entry.score} />
         </div>
       )}
       <div className="scoreline">
         <strong>
-          {entry?.hills === undefined ? 'Gem score' : 'This area'}
+          {averaged.length ? 'This area' : 'Gem score'}
         </strong>
         <div>
           {score >= 0 ? (
@@ -155,7 +162,7 @@ export default function Detail({
         </div>
       </div>
       {details ? (
-        <Facts {...hex} d={details} />
+        <Facts {...hex} d={details} entry={entry} />
       ) : (
         <p className="pending" role="status">
           {failed ? (
@@ -267,7 +274,8 @@ function Facts({
   i,
   result,
   d,
-}: HexProps & { d: Details }) {
+  entry,
+}: HexProps & { d: Details; entry?: Place }) {
   const {
     prefs,
     urban,
@@ -338,7 +346,11 @@ function Facts({
       {score < 0 && (
         <div className="excluded">
           <strong>
-            {why.length ? 'Why it didn’t make the cut' : 'Not scored'}
+            {!why.length
+              ? 'Not scored'
+              : entry
+                ? 'Why this spot is gray on the map'
+                : 'Why it didn’t make the cut'}
           </strong>
           {why.length ? (
             <ul>
@@ -436,17 +448,25 @@ function Facts({
         <p>{d.publicLand[row]}% of the land around is open public land</p>
       </div>
       <div
-        className={
-          'row walk-score proximity-detail' + (missesQuiet ? ' miss' : '')
-        }
+        className={'walk-score proximity-detail' + (missesQuiet ? ' miss' : '')}
       >
-        <span>
-          <Trees size={16} />
-          People per square mile
-        </span>
-        <strong>
-          {density === undefined ? 'No data' : density.toLocaleString('en-US')}
-        </strong>
+        <div className="row">
+          <span>
+            <Trees size={16} />
+            People per square mile
+          </span>
+          <strong>
+            {density === undefined
+              ? 'No data'
+              : density.toLocaleString('en-US')}
+          </strong>
+        </div>
+        {entry?.people !== undefined && (
+          <p>
+            {Math.round(entry.people).toLocaleString('en-US')} on average within{' '}
+            {aroundMiles} miles of the town center
+          </p>
+        )}
       </div>
       <div className="walk-score proximity-detail climate-detail">
         <div className="row">

@@ -13,6 +13,7 @@ import {
   calculate,
   defaults,
   groupMiles,
+  hide,
   layerCount,
   milesApart,
   needCutoffs,
@@ -136,18 +137,20 @@ const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
 const results = presets.map(({ key, settings }) => {
   const { prefs, airport, quiet, urban: avoid } = settings()
   const cities = avoid && exclusions(urban, avoid)
-  const mask = quietMask(
-    towns[2],
-    quiet,
+  const { scores, total } = calculate(
+    floors,
+    values,
+    prefs,
     airportMask(airportTenths, airport, cities),
   )
-  const result = calculate(floors, values, prefs, mask)
-  const places = topPlaces(result.scores, values, prefs, {
-    city,
-    xy,
-    centers,
-    downtowns,
-  })
+  const result = hide(scores, total, quietMask(towns[2], quiet))
+  const places = topPlaces(
+    scores,
+    values,
+    prefs,
+    { xy, centers, downtowns },
+    quiet.enabled ? { density: towns[2], people: quiet.people } : undefined,
+  )
   return {
     key,
     ...result,
