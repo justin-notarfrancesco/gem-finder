@@ -326,7 +326,7 @@ function App({ g }: { g: Grid }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
 
-  const resetAll = () => update(startingChoices)
+  const resetAll = () => update(blankChoices)
   return (
     <main
       className={
@@ -641,9 +641,16 @@ function App({ g }: { g: Grid }) {
             ) : (
               <span>Set at least one preference to Want or Must have.</span>
             )}
-            <button className="link" onClick={resetAll}>
-              Reset all
-            </button>
+            {result.total > 0 && (
+              <button
+                className="link"
+                onClick={() =>
+                  update((c) => active.reduce((v, f) => f.remove(v), c))
+                }
+              >
+                Remove all filters
+              </button>
+            )}
           </div>
         )}
       </div>
