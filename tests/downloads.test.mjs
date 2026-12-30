@@ -13,11 +13,14 @@ import {
   calculate,
   defaults,
   distanceLayers,
+  farthestNeed,
   hide,
   layerCount,
   needMiles,
   airportMask,
+  topPlaces,
 } from '../src/score.ts'
+import { impactOf } from '../src/impact.ts'
 import { climateDefaults } from '../src/climate.ts'
 import { quietDefaults, quietMask } from '../src/towns.ts'
 import { urbanDefaults } from '../src/urban.ts'
@@ -121,7 +124,32 @@ test('ready-made presets show the same scores, order and count as scoring them',
     )
     const { scores, ...rest } = exact
     const [shown] = k ? packed('preset-' + key) : [opening]
-    assert.deepEqual(g.presets[k], { key, ...rest })
+    // The counts have to match what the app would work out with every file.
+    const impact = impactOf(
+      {
+        floors: g.floors,
+        values,
+        airportTenths: tenths,
+        density,
+        water: {},
+        climate: {},
+      },
+      {
+        prefs,
+        airport,
+        quiet,
+        excluded: new Set(),
+        urban: urbanDefaults(),
+        water: waterDefaults(),
+        climate: climateDefaults(),
+      },
+    )
+    assert.deepEqual(g.presets[k], {
+      key,
+      ...rest,
+      places: topPlaces(scores, city, county),
+      impact,
+    })
     for (let i = 0; i < n; i++) {
       const score = shown[i] ? (shown[i] - 1) / 10 : -1
       if (score.toFixed(1) !== scores[i].toFixed(1)) assert.fail(`${key} ${i}`)
@@ -145,11 +173,13 @@ test('deferred layers and the shared score are exact', () => {
 })
 test('a distance Need by score keeps exactly the hexes within its miles', () => {
   for (let j = 0; j < distanceLayers; j++)
-    for (let i = 0; i < n; i++) {
-      const miles = raw[j * n + i]
-      const near = miles >= 0 && miles <= needMiles[j]
-      if (near !== metrics[j * n + i] >= g.floors[j]) assert.fail(`${j} ${i}`)
-    }
+    for (const limit of [1, needMiles[j], 33, farthestNeed])
+      for (let i = 0; i < n; i++) {
+        const miles = raw[j * n + i]
+        const near = miles >= 0 && miles <= limit
+        if (near !== metrics[j * n + i] >= g.floors[j][limit])
+          assert.fail(`${j} ${i} within ${limit}`)
+      }
 })
 test('deferred filter files match their sources', () => {
   const water = source('water.bin')
@@ -217,6 +247,9 @@ test('only the choices in use are downloaded', () => {
     'layer-7',
     'layer-8',
   ])
+  const double = defaults()
+  double[0].weight *= 2
+  assert.ok(!plan(settings({ prefs: double })).files.includes('scores'))
   const prefs = defaults()
   prefs[0].required = true
   prefs[4].on = false

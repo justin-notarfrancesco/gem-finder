@@ -3,6 +3,8 @@ export type Preference = {
   weight: number
   required: boolean
   walkMinimum?: number
+  // The farthest a distance layer may be when it is a must-have.
+  miles?: number
 }
 export const names = [
   'Value grocers',
@@ -18,8 +20,14 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
-// The farthest a Need allows for each distance layer, in miles.
+// The farthest a must-have allows for each distance layer, in miles, until
+// someone picks their own limit.
 export const needMiles = [10, 10, 25]
+export const farthestNeed = 50
+export const needWithin = (p: Preference, j: number) => p.miles ?? needMiles[j]
+export const baseWeight = 3
+// A preference that matters most counts double.
+export const topWeight = 2 * baseWeight
 export const terrainLayer = 5
 export const walkabilityLayer = 6
 export const livelyLayer = 7
@@ -46,22 +54,30 @@ export function walkCutoff(p: Preference) {
 // Closer always scores higher, so each distance limit has a matching score.
 // Checking that score means a Need works without downloading any distances.
 export function needFloors(raw: Float32Array, values: Float32Array) {
-  return needMiles.map((miles, j) => {
-    let floor = Infinity
-    for (let k = j; k < raw.length; k += layerCount)
+  return needMiles.map((_, j) => {
+    // Entry m is the lowest score of any hex within m miles.
+    const floor = Array<number>(farthestNeed + 1).fill(Infinity)
+    for (let k = j; k < raw.length; k += layerCount) {
       // A negative distance means nothing was found within 100 miles.
-      if (raw[k] >= 0 && raw[k] <= miles && values[k] < floor) floor = values[k]
+      if (raw[k] < 0 || raw[k] > farthestNeed) continue
+      const m = Math.ceil(raw[k])
+      if (values[k] < floor[m]) floor[m] = values[k]
+    }
+    for (let m = 1; m <= farthestNeed; m++)
+      floor[m] = Math.min(floor[m], floor[m - 1])
+    // Nothing is exactly 0 miles away in practice, and JSON can't hold Infinity.
+    floor[0] = Math.min(floor[0], 1)
     return floor
   })
 }
 export function belowMinimum(
   value: number,
-  floors: number[],
+  floors: number[][],
   j: number,
   p: Preference,
 ) {
   if (!p.on || !p.required) return false
-  if (j < distanceLayers) return value < floors[j]
+  if (j < distanceLayers) return value < floors[j][needWithin(p, j)]
   if (j === livelyLayer) return value <= 0
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
@@ -83,11 +99,11 @@ export function needCutoffs(raw: Float32Array, values: Float32Array) {
     return cutoff
   })
 }
-// Every active preference counts equally, so the panel never changes weight.
+// Preferences count equally until one is marked as mattering most.
 export const defaults = (): Preference[] =>
   names.map((_, j) => ({
     on: !startsOff.includes(j),
-    weight: 3,
+    weight: baseWeight,
     required: false,
   }))
 export type Result = {
@@ -124,7 +140,7 @@ export function airportMask(
 }
 
 export function calculate(
-  floors: number[],
+  floors: number[][],
   values: Float32Array,
   prefs: Preference[],
   excluded?: Uint8Array,
@@ -173,18 +189,46 @@ function rank(scores: Float32Array, total: number): Result {
   }
   return { scores, top, count, total }
 }
-// Pale rose to deep tourmaline. Lightness falls at every step.
+// The best hex in each town and how many of its hexes match. Hexes near a town
+// count with it, so one popular area can't fill the list.
+export type Place = { i: number; areas: number }
+export const placeKey = (city: number, county: number) =>
+  city === 0xffff ? 0x10000 + county : city & 0x7fff
+export function topPlaces(
+  scores: Float32Array,
+  city: ArrayLike<number>,
+  county: ArrayLike<number>,
+  limit = 25,
+): Place[] {
+  const best = new Map<number, Place>()
+  for (let i = 0; i < scores.length; i++) {
+    if (scores[i] < 0) continue
+    const key = placeKey(city[i], county[i])
+    const place = best.get(key)
+    if (!place) best.set(key, { i, areas: 1 })
+    else {
+      place.areas++
+      if (scores[i] > scores[place.i]) place.i = i
+    }
+  }
+  return [...best.values()]
+    .sort((a, b) => scores[b.i] - scores[a.i] || a.i - b.i)
+    .slice(0, limit)
+}
+// Pale clay to deep tourmaline. Lightness falls at every step, and the lowest
+// step still stands apart from the gray of ruled-out land.
 export const palette = [
-  '#f1e3de',
-  '#efd2cf',
-  '#ecbbbf',
-  '#e59bab',
-  '#d97394',
-  '#c34c7c',
-  '#a02b64',
-  '#75164b',
-  '#470a31',
+  '#ecc3b2',
+  '#eab1a7',
+  '#e59ca0',
+  '#db8199',
+  '#cc658d',
+  '#b54579',
+  '#942862',
+  '#6c154a',
+  '#430a30',
 ]
+export const rampAlpha = 235 / 255
 export type RGBA = [number, number, number, number]
 export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
   const p = (i * (palette.length - 1)) / 1000,
@@ -195,7 +239,7 @@ export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
         b = parseInt(palette[k + 1].slice(j, j + 2), 16)
       return Math.round(a + (b - a) * (p - k))
     }),
-    235,
+    255 * rampAlpha,
   ] as RGBA
 })
 export function rawText(value: number, j: number) {

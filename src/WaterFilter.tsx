@@ -1,4 +1,5 @@
 import { Waves } from 'lucide-react'
+import type { Impact } from './impact'
 import { Chips, FilterCard, Segments, Slider } from './controls'
 import {
   lakeSizes,
@@ -14,9 +15,11 @@ const sizeOptions = lakeSizes.map(
 
 export default function WaterFilter({
   settings,
+  impact,
   update,
 }: {
   settings: WaterSettings
+  impact?: Impact[keyof Impact]
   update: (next: WaterSettings) => void
 }) {
   const { enabled, miles, acres, types } = settings
@@ -25,6 +28,7 @@ export default function WaterFilter({
       icon={Waves}
       title="Near water"
       summary={enabled ? `Within ${miles} mi` : 'Any'}
+      impact={impact}
       active={enabled}
     >
       <Chips

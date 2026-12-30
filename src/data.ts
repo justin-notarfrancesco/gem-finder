@@ -5,7 +5,8 @@ import { decodeWater, type WaterData, type WaterDistances } from './water'
 import type { UrbanArea, UrbanIndex } from './urban'
 import { decodeClimate, type Climate } from './climate'
 import { decodeTowns, type SmallTowns } from './towns'
-import { layerCount, type Result } from './score'
+import { layerCount, type Place, type Result } from './score'
+import type { Impact } from './impact'
 import { presets, type PresetKey } from './presets'
 import type { ColumnFile } from './plan'
 type Label = [string, string]
@@ -18,9 +19,16 @@ type Manifest = {
   chunk: number
   // What to divide each layer by, or 0 when it holds exact decimals.
   divisors: number[]
-  floors: number[]
+  floors: number[][]
   cutoffs: number[]
-  presets: { key: PresetKey; top: number[]; count: number; total: number }[]
+  presets: {
+    key: PresetKey
+    top: number[]
+    count: number
+    total: number
+    places: Place[]
+    impact: Impact
+  }[]
 }
 export type Grid = Manifest & {
   n: number
@@ -46,7 +54,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=hiking-1', init)
+  const r = await fetch('/data/' + name + '?v=choices-1', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -233,7 +241,7 @@ function layers(buffer: ArrayBuffer, n: number) {
     for (let i = 0; i < n; i++) rows[i * layerCount + j] = column[j * n + i]
   return rows
 }
-const loadDetails = once(async (file: number): Promise<Details> => {
+export const loadDetails = once(async (file: number): Promise<Details> => {
   const n = Math.min(grid.chunk, grid.n - file * grid.chunk)
   const [buffer, airports, shoreNames, townNames] = await Promise.all([
     unpack(`details/${file}.bin`),

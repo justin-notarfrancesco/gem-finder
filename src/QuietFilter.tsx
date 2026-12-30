@@ -1,4 +1,5 @@
 import { Trees } from 'lucide-react'
+import type { Impact } from './impact'
 import { FilterCard, Slider } from './controls'
 import type { QuietSettings } from './towns'
 
@@ -7,9 +8,11 @@ const step = 50
 
 export default function QuietFilter({
   quiet,
+  impact,
   update,
 }: {
   quiet: QuietSettings
+  impact?: Impact[keyof Impact]
   update: (next: QuietSettings) => void
 }) {
   const { enabled, people } = quiet
@@ -18,7 +21,8 @@ export default function QuietFilter({
     <FilterCard
       icon={Trees}
       title="Quiet surroundings"
-      summary={enabled ? `Up to ${limit} / sq mi` : 'Any'}
+      summary={enabled ? `Max ${limit}/sq mi` : 'Any'}
+      impact={impact}
       active={enabled}
     >
       <Slider

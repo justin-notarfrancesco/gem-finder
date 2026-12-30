@@ -14,7 +14,9 @@ import {
   layerCount,
   needCutoffs,
   needFloors,
+  topPlaces,
 } from '../src/score.ts'
+import { countImpact, needMasks } from '../src/impact.ts'
 import { quietMask } from '../src/towns.ts'
 
 const source = new URL('../data/', import.meta.url)
@@ -75,7 +77,18 @@ const floors = needFloors(raw, values)
 const results = presets.map(({ key, settings }) => {
   const { prefs, airport, quiet } = settings()
   const mask = quietMask(towns[2], quiet, airportMask(airportTenths, airport))
-  return { key, ...calculate(floors, values, prefs, mask) }
+  const result = calculate(floors, values, prefs, mask)
+  return {
+    key,
+    ...result,
+    places: topPlaces(result.scores, city, county),
+    // Untouched presets don't download the columns these counts come from.
+    impact: countImpact([
+      ['airport', airportMask(airportTenths, airport)],
+      ['quiet', quietMask(towns[2], quiet)],
+      ...needMasks(floors, values, prefs),
+    ]),
+  }
 })
 // One more than the tenths shown on screen, so that 0 can mean hidden.
 const shown = ({ scores }) =>
@@ -125,12 +138,7 @@ saveJson('grid.json', {
   divisors,
   floors,
   cutoffs: needCutoffs(raw, values),
-  presets: results.map(({ key, top, count, total }) => ({
-    key,
-    top,
-    count,
-    total,
-  })),
+  presets: results.map(({ scores, ...rest }) => rest),
 })
 
 save('airport.bin', encodeColumns([airportTenths]))

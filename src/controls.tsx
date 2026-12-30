@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Check, ChevronDown, type LucideIcon } from 'lucide-react'
+import type { Impact } from './impact'
 
 // The panel uses one control per kind of question: Segments pick one option,
 // Chips pick any number, and Slider sets an amount.
@@ -106,12 +107,32 @@ export function Slider({
   )
 }
 
+export const count = (n: number) => n.toLocaleString('en-US')
+type OneImpact = Impact[keyof Impact]
+// What a filter costs, so people can tell which one to loosen.
+export function ImpactNote({ impact }: { impact?: OneImpact }) {
+  if (!impact) return null
+  const { hides, alone } = impact
+  return (
+    <p className="impact">
+      {hides
+        ? `Hides ${count(hides)} ${hides === 1 ? 'area' : 'areas'}. ${
+            alone
+              ? `Removing it brings back ${alone === hides ? 'all of them' : count(alone)}.`
+              : 'Other filters hide them all too.'
+          }`
+        : 'Hides nothing right now.'}
+    </p>
+  )
+}
+
 // Every place filter is a row that states its current setting.
 export function FilterCard({
   icon: Icon,
   title,
   summary,
   active,
+  impact,
   onClose,
   children,
 }: {
@@ -119,6 +140,7 @@ export function FilterCard({
   title: string
   summary: string
   active: boolean
+  impact?: OneImpact
   onClose?: () => void
   children: ReactNode
 }) {
@@ -135,7 +157,10 @@ export function FilterCard({
         <small>{summary}</small>
         <ChevronDown size={16} />
       </summary>
-      <div className="card-body">{children}</div>
+      <div className="card-body">
+        {children}
+        {active && <ImpactNote impact={impact} />}
+      </div>
     </details>
   )
 }

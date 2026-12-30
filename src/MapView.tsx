@@ -21,41 +21,65 @@ import { extent, roadsUrl, roadsZoom, style, textOverlay } from './cartography'
 import { basemap, label, locateCell, type Grid } from './data'
 import { hexLayer } from './hexLayer'
 import type { outlines } from './outlines'
-import { palette, type Result } from './score'
+import { palette, rampAlpha, type Result } from './score'
+import { stateNames, uncovered } from './StateFilter'
 
 // A negative index returns the map to the whole region.
-export type Target = { i: number; zoom?: number }
+export type Target = { i: number; zoom?: number; state?: string }
 type Props = {
   grid: Grid
   result: Result
+  states: string[]
   selection: number
   place: number
   target: Target | null
+  // How much of a phone screen the panel covers.
+  sheet: false | 'half' | 'tall'
   choose: (i: number, zoom?: boolean, place?: number) => void
+  chooseState: (code: string) => void
   about: () => void
   collapsed: boolean
   expand: () => void
 }
-function fit(map: MLMap, duration = 500) {
-  const width = map.getContainer().clientWidth
-  map.fitBounds(extent, {
+// How much of the scores shows over the street map.
+const streetFade = 0.6
+const landColor = [236, 238, 235]
+// The legend's colors as they look on the map, over plain land.
+const seen = (alpha: number) =>
+  palette.map((hex) => {
+    const mixed = landColor.map((v, k) =>
+      Math.round(
+        parseInt(hex.slice(1 + 2 * k, 3 + 2 * k), 16) * alpha + v * (1 - alpha),
+      ),
+    )
+    return `rgb(${mixed.join()})`
+  })
+function fit(map: MLMap, duration = 500, bounds = extent) {
+  const { clientWidth: width, clientHeight: height } = map.getContainer()
+  const short = height < 420
+  map.fitBounds(bounds, {
     padding: {
       top: width < 600 ? 62 : 80,
-      bottom: width < 600 ? 85 : 76,
+      bottom: short ? 12 : width < 600 ? 85 : 76,
       left: width < 600 ? 12 : 32,
       right: width < 600 ? 12 : 32,
     },
     duration,
   })
 }
+type Option = { text: string; note?: string; pick: () => void }
 function SearchBox({
   grid: g,
+  states,
   place,
   go,
+  goState,
 }: {
   grid: Grid
+  states: string[]
   place: number
   go: (i: number, place: number) => void
+  goState: (code: string) => void
 }) {
   const [query, setQuery] = useState(
       place < 0 ? '' : g.cities[place].join(', '),
@@ -64,8 +88,16 @@ function SearchBox({
     [pos, setPos] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const q = query.toLowerCase().trim().replace(/,/g, '').replace(/\s+/g, ' ')
-  const options: { text: string; i: number; place: number }[] = []
+  const options: Option[] = []
+  let note = ''
   if (active && q.length >= 2) {
+    for (const code of states)
+      if (stateNames[code].toLowerCase().startsWith(q) && options.length < 2)
+        options.push({
+          text: stateNames[code],
+          note: 'Show only this state',
+          pick: () => goState(code),
+        })
     const picks = g.cities
       .flatMap(([name, state], j) => {
         const lower = name.toLowerCase(),
@@ -77,14 +109,31 @@ function SearchBox({
     for (const { text, j } of picks) {
       if (options.length >= 6) break
       const index = g.search[j]
-      if (index >= 0) options.push({ text, i: index, place: j })
+      if (index >= 0) options.push({ text, pick: () => go(index, j) })
     }
+    const covered = new Set(states.map((code) => stateNames[code]))
+    const away =
+      uncovered.find(
+        (name) => !covered.has(name) && name.toLowerCase().startsWith(q),
+      ) ??
+      g.towns.find(
+        ([, name, x, y]) =>
+          name.toLowerCase() === q &&
+          locateCell(g, latLngToCell(y, x, g.resolution)) < 0,
+      )?.[1]
+    if (/^\d+$/.test(q))
+      note = 'ZIP codes don’t work here yet. Search for the town instead.'
+    else if (away && q.length >= 4)
+      note = `${options.length ? 'Looking for the bigger one? ' : ''}${away} isn’t covered. The map stops at the US Eastern and Central time zones.`
+    else if (!options.length)
+      note =
+        'No match. Gem Finder covers only the US Eastern and Central time zones.'
   }
   function pick(k: number) {
     if (!options[k]) return
-    go(options[k].i, options[k].place)
     setActive(false)
     setQuery(options[k].text)
+    options[k].pick()
   }
   return (
     <div
@@ -97,9 +146,15 @@ function SearchBox({
         <Search size={19} />
         <input
           ref={input}
-          aria-label="Search cities and towns"
+          id="place-search"
+          role="combobox"
+          aria-expanded={options.length > 0}
+          aria-controls="place-options"
+          aria-autocomplete="list"
+          aria-activedescendant={options.length ? `place-option-${pos}` : undefined}
+          aria-label="Search towns and states"
           value={query}
-          placeholder="Search cities and towns"
+          placeholder="Search towns and states"
           autoComplete="off"
           onFocus={() => setActive(true)}
           onChange={(e) => {
@@ -108,7 +163,10 @@ function SearchBox({
             setPos(0)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setActive(false)
+            if (e.key === 'Escape' && active) {
+              e.preventDefault()
+              setActive(false)
+            }
             if (e.key === 'ArrowDown') {
               e.preventDefault()
               setPos(Math.min(options.length - 1, pos + 1))
@@ -135,11 +193,15 @@ function SearchBox({
       </div>
       {active && q.length >= 2 && (
         <div className="suggestions floating">
-          {options.length ? (
-            options.map(({ text, i }, k) => (
+          <div id="place-options" role="listbox" aria-label="Matching places">
+            {options.map(({ text, note }, k) => (
               <button
+                id={`place-option-${k}`}
+                role="option"
+                aria-selected={k === pos}
+                tabIndex={-1}
                 className={k === pos ? 'highlight' : ''}
-                key={i + '-' + k}
+                key={k}
                 // Safari doesn't focus a clicked button, so the search box would
                 // lose focus and close this list before the click lands.
                 onMouseDown={(e) => e.preventDefault()}
@@ -150,15 +212,14 @@ function SearchBox({
                 }}
               >
                 <MapPin size={16} />
-                {text}
+                <span>
+                  {text}
+                  {note && <small>{note}</small>}
+                </span>
               </button>
-            ))
-          ) : (
-            <span>
-              No match. Gem Finder covers only the US Eastern and Central time
-              zones.
-            </span>
-          )}
+            ))}
+          </div>
+          {note && <p role="status">{note}</p>}
         </div>
       )}
     </div>
@@ -167,10 +228,13 @@ function SearchBox({
 export default function MapView({
   grid: g,
   result,
+  states,
   selection,
   place,
   target,
+  sheet,
   choose,
+  chooseState,
   about,
   collapsed,
   expand,
@@ -291,7 +355,7 @@ export default function MapView({
   useEffect(() => {
     if (!ready) return
     const scores = result.scores
-    fills.current!.update(scores, opacity * (street ? 0.4 : 1))
+    fills.current!.update(scores, opacity * (street ? streetFade : 1))
     const m = map.current!
     m.triggerRepaint()
     if (performance.getEntriesByName('filter-input').length) {
@@ -331,9 +395,38 @@ export default function MapView({
       current = false
     }
   }, [g, result, ready, selection, street, visible])
+  // Keep the whole region in view when the phone panel changes the map's size.
+  const wasOpen = useRef(sheet)
+  useEffect(() => {
+    if (wasOpen.current === sheet) return
+    wasOpen.current = sheet
+    const m = map.current
+    if (!m || selection >= 0 || m.getZoom() > 5) return
+    const frame = requestAnimationFrame(() => {
+      m.resize()
+      fit(m, 0)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [sheet, selection])
   useEffect(() => {
     if (!target || !map.current) return
-    const { i, zoom } = target
+    const { i, zoom, state } = target
+    // The phone panel may have just closed, which the map hasn't noticed yet.
+    map.current.resize()
+    if (state) {
+      const box: [[number, number], [number, number]] = [
+        [180, 90],
+        [-180, -90],
+      ]
+      for (let k = 0; k < g.n; k++)
+        if (g.counties[g.county[k]][1] === state)
+          for (const d of [0, 1]) {
+            box[0][d] = Math.min(box[0][d], g.xy[2 * k + d])
+            box[1][d] = Math.max(box[1][d], g.xy[2 * k + d])
+          }
+      fit(map.current, 800, box)
+      return
+    }
     if (i >= 0)
       map.current.flyTo({
         center: [g.xy[2 * i], g.xy[2 * i + 1]],
@@ -342,10 +435,11 @@ export default function MapView({
         offset:
           window.innerWidth <= 760
             ? [0, -container.current!.clientHeight * 0.26]
-            : [-Math.min(185, container.current!.clientWidth * 0.3), 0],
+            : [-Math.min(210, container.current!.clientWidth * 0.3), 0],
       })
     else fit(map.current, 800)
   }, [target, g])
+  const shade = rampAlpha * opacity * (street ? streetFade : 1)
   return (
     <section className="map" aria-label="Interactive Gem Score map">
       <div className="surface" ref={container} />
@@ -372,6 +466,8 @@ export default function MapView({
           key={place}
           place={place}
           grid={g}
+          states={states}
+          goState={chooseState}
           go={(i, place) => choose(i, true, place)}
         />
       </div>
@@ -480,7 +576,7 @@ export default function MapView({
         <div
           className="spectrum"
           style={{
-            background: 'linear-gradient(to right,' + palette.join(',') + ')',
+            background: `linear-gradient(to right,${seen(shade).join()})`,
           }}
         />
         <div className="row ticks">
@@ -491,6 +587,9 @@ export default function MapView({
         <div className="row meaning">
           <span>Lower match</span>
           <span>Better match</span>
+        </div>
+        <div className="ruled">
+          <i /> Ruled out or not covered
         </div>
       </div>
       <div className="credit">

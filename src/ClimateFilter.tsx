@@ -1,4 +1,5 @@
 import { CloudLightning } from 'lucide-react'
+import type { Impact } from './impact'
 import { Chips, FilterCard, Segments } from './controls'
 import { riskKeys, risks, type ClimateSettings } from './climate'
 
@@ -9,9 +10,11 @@ const levels = [
 
 export default function ClimateFilter({
   settings,
+  impact,
   update,
 }: {
   settings: ClimateSettings
+  impact?: Impact[keyof Impact]
   update: (next: ClimateSettings) => void
 }) {
   const { avoid, from } = settings
@@ -24,6 +27,7 @@ export default function ClimateFilter({
           ? 'All three'
           : avoid.map((key) => risks[key].short).join(', ') || 'None'
       }
+      impact={impact}
       active={avoid.length > 0}
     >
       <Chips

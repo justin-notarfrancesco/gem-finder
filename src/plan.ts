@@ -1,5 +1,6 @@
 import { activePreset, presets, type PresetKey } from './presets.ts'
 import {
+  baseWeight,
   layerCount,
   startsOff,
   type airportDefaults,
@@ -53,7 +54,10 @@ export function plan(s: Settings): Plan {
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
   const preset = activePreset({ prefs, airport, quiet })?.key
   const scored = prefs.every(
-    (p, j) => !p.required && p.on === !startsOff.includes(j),
+    (p, j) =>
+      !p.required &&
+      p.on === !startsOff.includes(j) &&
+      (!p.on || p.weight === baseWeight),
   )
   if (preset && !files.length && !s.excluded.size)
     return {

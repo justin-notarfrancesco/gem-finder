@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Chips, FilterCard } from './controls'
+import type { Impact } from './impact'
 
 export const stateNames: Record<string, string> = {
   AL: 'Alabama',
@@ -46,50 +48,112 @@ export const stateNames: Record<string, string> = {
   WY: 'Wyoming',
 }
 
-function summarize(states: string[], excluded: Set<string>) {
-  if (!excluded.size) return 'All'
-  const shown = states.filter((code) => !excluded.has(code))
-  if (!shown.length) return 'None'
-  if (shown.length === 1) return stateNames[shown[0]]
-  if (shown.length <= 3) return shown.join(', ')
-  if (excluded.size <= 3) return 'All but ' + [...excluded].sort().join(', ')
-  return `${shown.length} of ${states.length}`
+// Whole states outside the map, so search can say so.
+export const uncovered = [
+  'Alaska',
+  'Arizona',
+  'California',
+  'Colorado',
+  'Hawaii',
+  'Idaho',
+  'Montana',
+  'Nevada',
+  'Oregon',
+  'Utah',
+  'Washington',
+  'Wyoming',
+]
+
+function summarize(chosen: string[]) {
+  if (!chosen.length) return 'Anywhere'
+  if (chosen.length === 1) return stateNames[chosen[0]]
+  return chosen.length <= 4 ? chosen.join(', ') : `${chosen.length} states`
+}
+
+export function StatePicker({
+  states,
+  chosen,
+  update,
+}: {
+  states: string[]
+  chosen: string[]
+  update: (next: string[]) => void
+}) {
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const matches = states.filter(
+    (code) =>
+      stateNames[code].toLowerCase().includes(term) ||
+      code.toLowerCase() === term,
+  )
+  const toggle = (code: string) =>
+    update(
+      states.filter((s) => (s === code) !== chosen.includes(s)),
+    )
+  return (
+    <>
+      <input
+        type="search"
+        placeholder="Find a state"
+        aria-label="Find a state"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && term && matches.length) {
+            e.preventDefault()
+            toggle(matches[0])
+            setQuery('')
+          }
+          if (e.key === 'Escape' && query) {
+            e.preventDefault()
+            e.stopPropagation()
+            setQuery('')
+          }
+        }}
+      />
+      <Chips
+        label="States to show"
+        options={matches.map((code) => [code, stateNames[code]] as const)}
+        selected={(code) => chosen.includes(code)}
+        toggle={toggle}
+      />
+      {!matches.length && <p>No covered state matches.</p>}
+    </>
+  )
 }
 
 export default function StateFilter({
   states,
-  excluded,
+  chosen,
+  impact,
   update,
 }: {
   states: string[]
-  excluded: Set<string>
-  update: (next: Set<string>) => void
+  chosen: string[]
+  impact?: Impact[keyof Impact]
+  update: (next: string[]) => void
 }) {
   return (
     <FilterCard
       icon={MapPin}
       title="States"
-      summary={summarize(states, excluded)}
-      active={excluded.size > 0}
+      summary={summarize(chosen)}
+      impact={impact}
+      active={chosen.length > 0}
     >
       <div className="row">
-        <button className="link" onClick={() => update(new Set())}>
-          Select all
-        </button>
-        <button className="link" onClick={() => update(new Set(states))}>
-          Clear all
-        </button>
+        <p>
+          {chosen.length
+            ? 'Showing only the states you picked.'
+            : 'Showing every state. Pick some to narrow it down.'}
+        </p>
+        {chosen.length > 0 && (
+          <button className="link" onClick={() => update([])}>
+            Clear
+          </button>
+        )}
       </div>
-      <Chips
-        label="States to show"
-        options={states.map((code) => [code, stateNames[code]] as const)}
-        selected={(code) => !excluded.has(code)}
-        toggle={(code) => {
-          const next = new Set(excluded)
-          if (!next.delete(code)) next.add(code)
-          update(next)
-        }}
-      />
+      <StatePicker states={states} chosen={chosen} update={update} />
     </FilterCard>
   )
 }

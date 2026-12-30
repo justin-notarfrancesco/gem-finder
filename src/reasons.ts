@@ -6,7 +6,7 @@ import {
   livelyLayer,
   names,
   displayOrder,
-  needMiles,
+  needWithin,
   rawText,
   terrainLayer,
   townMiles,
@@ -40,7 +40,7 @@ export type Filters = {
   // The raw value each Need requires, from needCutoffs.
   cutoffs: number[]
   // The score each distance Need requires, from needFloors.
-  floors: number[]
+  floors: number[][]
   // The name of the hex's state when the state filter hides it.
   hiddenState?: string
   nearAvoidedCity: boolean
@@ -61,7 +61,7 @@ function needMiss(
 ) {
   if (raw < 0 && j >= distanceLayers) return 'No data here, and you need it.'
   if (j < distanceLayers)
-    return `The nearest is ${raw < 0 ? 'over 100 mi' : rawText(raw, j)} away. You need one within ${needMiles[j]} mi.`
+    return `The nearest is ${raw < 0 ? 'over 100 mi' : rawText(raw, j)} away. You need one within ${needWithin(p, j)} mi.`
   if (j === livelyLayer)
     return `None within ${townMiles} mi, and you need one.`
   if (j === walkabilityLayer)
@@ -78,7 +78,7 @@ function needMiss(
 export function reasons(d: Data, f: Filters, i: number): Reason[] {
   const list: Reason[] = []
   const add = (title: string, text: string) => list.push({ title, text })
-  if (f.hiddenState) add('States', `You turned off ${f.hiddenState}.`)
+  if (f.hiddenState) add('States', `${f.hiddenState} isn’t one of the states you picked.`)
   if (f.nearAvoidedCity)
     add(
       'Avoid cities',

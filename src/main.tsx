@@ -1,604 +1,127 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Plane,
-  Waves,
-  Store,
-  Trees,
-  CloudLightning,
-  Footprints,
-  Signpost,
+  Bookmark,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Hexagon,
+  Info,
+  PanelLeftClose,
+  RotateCcw,
   SlidersHorizontal,
   Trophy,
-  RotateCcw,
-  PanelLeftClose,
-  Info,
+  Undo2,
   X,
-  MapPin,
-  Hexagon,
-  ChevronRight,
-  ChevronDown,
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/overpass'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
-import {
-  calculate,
-  airportMask,
-  airportDefaults,
-  stateMask,
-  defaults,
-  names,
-  layerCount,
-  epaMinimum,
-  belowMinimum,
-  needMiles,
-  displayOrder,
-  layerGroups,
-  walkPoints,
-  walkabilityLayer,
-  livelyLayer,
-  townMiles,
-  hide,
-  rawText,
-  contributions,
-  type Preference,
-  type Result,
-} from './score'
-import {
-  load,
-  type Details,
-  type Grid,
-  label,
-  county,
-  useColumns,
-  useDetails,
-} from './data'
-import { cellHex } from './geometry'
-import { plan, type Settings } from './plan'
-import PreferenceRow, { descriptions } from './Preferences'
-import StateFilter, { stateNames } from './StateFilter'
+import About from './About'
 import AirportFilter from './AirportFilter'
-import UrbanFilter from './UrbanFilter'
-import WaterFilter from './WaterFilter'
-import QuietFilter from './QuietFilter'
+import {
+  activeFilters,
+  decode,
+  encode,
+  startingChoices,
+  toSettings,
+  type Choices,
+} from './choices'
 import ClimateFilter from './ClimateFilter'
-import {
-  climateDefaults,
-  climateMask,
-  missesClimate,
-  riskKeys,
-  riskLevel,
-  risks,
-  type ClimateSettings,
-} from './climate'
-import { Segments } from './controls'
-import { activePreset, presets, type PresetKey } from './presets'
-import {
-  densityAt,
-  quietDefaults,
-  quietMask,
-  townNear,
-  type QuietSettings,
-} from './towns'
-import {
-  closestShore,
-  waterDefaults,
-  waterMask,
-  type WaterSettings,
-} from './water'
-import { exclusions, urbanDefaults, type UrbanSettings } from './urban'
-import { reasons } from './reasons'
+import { climateMask } from './climate'
+import { count } from './controls'
+import { county, label, load, locateCell, useColumns, type Grid } from './data'
+import Detail, { urlDelay } from './Details'
+import { cellHex } from './geometry'
+import { impactOf } from './impact'
 import MapView, { type Target } from './MapView'
+import { plan } from './plan'
+import PreferenceRow from './Preferences'
+import { activePreset, presets, type PresetKey } from './presets'
+import QuietFilter from './QuietFilter'
+import Saved from './Saved'
+import { read, useSaved, write } from './storage'
+import {
+  airportMask,
+  calculate,
+  hide,
+  layerGroups,
+  stateMask,
+  topPlaces,
+  type Preference,
+} from './score'
+import StateFilter, { stateNames } from './StateFilter'
+import { quietMask } from './towns'
+import { exclusions } from './urban'
+import UrbanFilter from './UrbanFilter'
+import { waterMask } from './water'
+import WaterFilter from './WaterFilter'
+import Welcome from './Welcome'
 
-type HexProps = {
-  excludedState: boolean
-  excludedUrban: boolean
-  // The settings the map is showing.
-  settings: Settings
-  g: Grid
-  i: number
-  result: Result
+const tabs = [
+  ['filters', 'Filters', SlidersHorizontal],
+  ['top', 'Top 25', Trophy],
+  ['saved', 'Saved', Bookmark],
+] as const
+type Tab = (typeof tabs)[number][0]
+
+// The settings and open place in the address bar.
+function readAddress(g: Grid, states: string[]) {
+  const q = new URLSearchParams(location.hash.slice(1))
+  const hex = q.get('at') ?? ''
+  return {
+    choices: decode(q, g.cities, states),
+    selected: /^87[0-9a-f]{13}$/.test(hex) ? locateCell(g, hex) : -1,
+  }
 }
-function Detail({
-  place,
-  close,
-  ...hex
-}: HexProps & { place: number; close: () => void }) {
-  const { g, i } = hex
-  const { details, failed, retry } = useDetails(g, i)
-  const shared = place >= 0 && place !== g.city[i]
-  const score = hex.result.scores[i]
-  return (
-    <aside className="details floating" aria-label="Hex details">
-      <div className="row detail-top">
-        <div>
-          <h2>{shared ? g.cities[place].join(', ') : label(g, i)}</h2>
-          <p>
-            <MapPin size={14} />
-            {county(g, i)}
-          </p>
-        </div>
-        <button className="icon" aria-label="Close details" onClick={close}>
-          <X size={20} />
-        </button>
-      </div>
-      {shared && (
-        <p className="shared-hex">
-          {g.city[i] & 0x8000
-            ? 'Shared hex with its center outside the town. Scores cover the whole hex.'
-            : `Shared hex centered in ${label(g, i)}. Scores cover the whole hex.`}
-        </p>
-      )}
-      <div className="scoreline">
-        <strong>Gem score</strong>
-        <div>
-          <b>{score >= 0 ? score.toFixed(1) : '—'}</b> / 100
-        </div>
-      </div>
-      {details ? (
-        <Facts {...hex} d={details} />
-      ) : (
-        <p className="pending" role="status">
-          {failed ? (
-            <>
-              Couldn’t load the details.{' '}
-              <button className="link" onClick={retry}>
-                Try again
-              </button>
-            </>
-          ) : (
-            'Loading details…'
-          )}
-        </p>
-      )}
-      <div className="detail-id">H3 · {cellHex(g.cells[i])}</div>
-    </aside>
-  )
-}
-// Everything about a hex that comes from its details file.
-function Facts({
-  excludedState,
-  excludedUrban,
-  settings,
-  g,
-  i,
-  result,
-  d,
-}: HexProps & { d: Details }) {
-  const {
-    prefs,
-    urban,
-    airport: airportRadius,
-    water,
-    quiet,
-    climate,
-  } = settings
-  const row = i % g.chunk
-  const airport = d.airports[d.nearestAirport[row]]
-  const airportMiles = d.airportTenths[row] / 10
-  const missesAirport =
-    airportRadius.enabled && airportMiles > airportRadius.miles
-  const shore = closestShore(d.water, water, row)
-  const missesWater = water.enabled && shore.miles > water.miles
-  const town = townNear(d.smallTowns, row)
-  const missesTown =
-    prefs[livelyLayer].on && prefs[livelyLayer].required && !town
-  const climateMisses = missesClimate(d.climate, climate, row)
-  const density = densityAt(d.smallTowns, row)
-  const missesQuiet =
-    quiet.enabled && (density === undefined || density > quiet.people)
-  const score = result.scores[i]
-  const pts = contributions(d.values, row, prefs, result.total, score)
-  const walk = prefs[walkabilityLayer]
-  const k = row * layerCount + walkabilityLayer
-  const missesWalk = belowMinimum(d.values[k], g.floors, walkabilityLayer, walk)
-  const why =
-    score < 0
-      ? reasons(
-          d,
-          {
-            prefs,
-            cutoffs: g.cutoffs,
-            floors: g.floors,
-            hiddenState: excludedState
-              ? stateNames[g.counties[g.county[i]][1]]
-              : undefined,
-            nearAvoidedCity: excludedUrban,
-            urban,
-            airport: airportRadius,
-            water,
-            quiet,
-            climate,
-          },
-          row,
-        )
-      : []
-  return (
-    <>
-      {score < 0 && (
-        <div className="excluded">
-          <strong>
-            {why.length ? 'Why it didn’t make the cut' : 'Not scored'}
-          </strong>
-          {why.length ? (
-            <ul>
-              {why.map(({ title, text }) => (
-                <li key={title + text}>
-                  <b>{title}</b>
-                  {text}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>All of your preferences are off.</p>
-          )}
-        </div>
-      )}
-      <div className={'row walk-score' + (missesWalk ? ' miss' : '')}>
-        <span>
-          <Footprints size={16} />
-          Walkability
-        </span>
-        <strong>
-          {d.raw[k] < 0
-            ? 'No data'
-            : `${walkPoints(d.values[k]).toFixed(1)} / 100`}
-        </strong>
-      </div>
-      <div
-        className={
-          'walk-score proximity-detail' + (missesAirport ? ' miss' : '')
-        }
-      >
-        <div className="row">
-          <span>
-            <Plane size={16} />
-            Nearest major airport
-          </span>
-          <strong>{airportMiles.toFixed(1)} mi</strong>
-        </div>
-        <p>
-          {airport.name} ({airport.code})
-        </p>
-      </div>
-      <div
-        className={'walk-score proximity-detail' + (missesWater ? ' miss' : '')}
-      >
-        <div className="row">
-          <span>
-            <Waves size={16} />
-            {water.enabled ? 'Nearest selected shore' : 'Nearest shoreline'}
-          </span>
-          <strong>{shore.miles.toFixed(1)} mi</strong>
-        </div>
-        <p>{shore.name}</p>
-      </div>
-      <div
-        className={'walk-score proximity-detail' + (missesTown ? ' miss' : '')}
-      >
-        <div className="row">
-          <span>
-            <Store size={16} />
-            Lively small town
-          </span>
-          <strong>
-            {town ? `${town.miles.toFixed(1)} mi` : `None in ${townMiles} mi`}
-          </strong>
-        </div>
-        {town && (
-          <p>
-            {town.name}, with {town.venues} independent spots around its center
-          </p>
-        )}
-      </div>
-      <div className="walk-score proximity-detail">
-        <div className="row">
-          <span>
-            <Signpost size={16} />
-            Trails within 10 miles
-          </span>
-          <strong>{d.trailMiles[row].toLocaleString('en-US')} mi</strong>
-        </div>
-        <p>{d.publicLand[row]}% of the land around is open public land</p>
-      </div>
-      <div
-        className={
-          'row walk-score proximity-detail' + (missesQuiet ? ' miss' : '')
-        }
-      >
-        <span>
-          <Trees size={16} />
-          People per square mile
-        </span>
-        <strong>
-          {density === undefined ? 'No data' : density.toLocaleString('en-US')}
-        </strong>
-      </div>
-      <div className="walk-score proximity-detail climate-detail">
-        <div className="row">
-          <span>
-            <CloudLightning size={16} />
-            Climate risks
-          </span>
-        </div>
-        {riskKeys.map((key) => (
-          <div key={key}>
-            <div className={climateMisses.includes(key) ? 'row miss' : 'row'}>
-              <span>{risks[key].title}</span>
-              <strong>{riskLevel(d.climate, key, row)}</strong>
-            </div>
-            <p>{risks[key].text(d.climate[key][row])}</p>
-          </div>
-        ))}
-      </div>
-      <div className="breakdown">
-        <div className="head">
-          <span>Layer</span>
-          <span>Raw value</span>
-          <span>0–1 score</span>
-          <span>Points</span>
-        </div>
-        {displayOrder.map((j) => (
-          <div
-            className={!prefs[j].on ? 'disabled' : ''}
-            key={j}
-            title={descriptions[j]}
-          >
-            <span>{names[j]}</span>
-            <span>{rawText(d.raw[row * layerCount + j], j)}</span>
-            <span
-              className={
-                belowMinimum(
-                  d.values[row * layerCount + j],
-                  g.floors,
-                  j,
-                  prefs[j],
-                )
-                  ? 'miss'
-                  : ''
-              }
-            >
-              {d.values[row * layerCount + j].toFixed(3)}
-            </span>
-            <b>{!prefs[j].on ? 'Off' : pts[j].toFixed(1)}</b>
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
-function About({ g, close }: { g: Grid; close: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    ref.current!.showModal()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      onClose={close}
-      onClick={(e) => {
-        if (e.target === ref.current) ref.current.close()
-      }}
-    >
-      <article>
-        <div className="row">
-          <h2>How Gem Finder works</h2>
-          <button
-            className="icon"
-            onClick={() => ref.current!.close()}
-            aria-label="Close about"
-          >
-            <X size={21} />
-          </button>
-        </div>
-        <p>
-          Each of the {g.n.toLocaleString('en-US')} hexes has its center on US
-          land observing Central or Eastern time. The hex center determines the
-          county and the city or Census-designated place. “Near” marks centers
-          outside place boundaries and names a nearby place in the same county.
-          When a town has no hex center inside it, search shows a shared hex
-          that overlaps the town in its county. Hexes can cross boundaries.
-        </p>
-        <h3>Wants and needs</h3>
-        <p>
-          Every preference set to Want or Need counts equally toward the Gem
-          score. Need also hides hexes that fall short. For walkability you
-          choose the minimum, which starts at the EPA threshold of {epaMinimum}{' '}
-          out of 20 (about 50.1 out of 100). Value grocers and Target must be
-          within {needMiles[0]} miles, and Athletic clubs within {needMiles[2]}.
-          Lively small town needs one within {townMiles} miles. The others must
-          rank at or above the regional median. Off removes a preference from
-          the score.
-        </p>
-        <h3>Where to look</h3>
-        <p>
-          These filters hide places without changing any scores. States shows
-          only hexes whose centers fall in the states you select. Their scores
-          still count nearby amenities across state lines.
-        </p>
-        <p>
-          Avoid cities hides cities and nearby hexes in their Census urban
-          areas, including suburbs across state lines. The distance runs from
-          each hex center to the nearest city limit. All suburbs includes every
-          hex that touches the urban area. By size uses 2020 Census urban area
-          totals and measures from the cities named in each qualifying area.
-        </p>
-        <h3>Major airports</h3>
-        <p>
-          Choose a maximum straight-line distance from the hex center to a US
-          passenger hub. This filter uses small, medium and large hubs in the{' '}
-          <a href="https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger/arp-cy2025-commercial-service-enplanements.pdf">
-            FAA’s 2025 passenger rankings
-          </a>{' '}
-          and coordinates from{' '}
-          <a href="https://ourairports.com/data/">OurAirports</a>. Grand Rapids
-          (GRR) qualifies. Rickenbacker (LCK) is a nonhub. Distances are rounded
-          to 0.1 mile. Road routes and traffic can make drives longer than the
-          radius suggests.
-        </p>
-        <h3>Near water</h3>
-        <p>
-          Pick any mix of the Atlantic and Gulf coasts, the Great Lakes, bays,
-          sounds and wide rivers, and inland lakes and reservoirs. A hex
-          qualifies when its center is within your radius of at least one
-          selected shoreline. The minimum size applies only to inland water.
-          When the filter is off, details show the nearest of all four
-          categories with a 5,000-acre minimum.
-        </p>
-        <p>
-          Distances use approximate US shorelines and are rounded to 0.1 mile.
-          <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2024.html">
-            {' '}
-            Census coastline data
-          </a>{' '}
-          includes bays and some river mouths.{' '}
-          <a href="https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Hydro/MapServer/1">
-            Census water areas
-          </a>{' '}
-          supply bays, sounds and rivers where they are at least a quarter mile
-          wide.{' '}
-          <a href="https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/12">
-            USGS waterbody outlines
-          </a>{' '}
-          include named and unnamed inland lakes regardless of ownership. Water
-          levels can change. A nearby shoreline may be private or inaccessible.
-        </p>
-        <h3>Small towns and quiet surroundings</h3>
-        <p>
-          A lively small town has a cluster of independent cafés, bookstores,
-          galleries, museums, theaters, music and gift shops, markets, makers
-          and similar spots, and no more than 100,000 people within seven miles.
-          Its strength averages two things: how many of these spots it has for
-          its population and how many in all. That keeps tiny towns with a few
-          shops below real hubs. The score fades to zero {townMiles} miles away.
-          Details name the town that gives a hex its best score, which may not
-          be the nearest. Mapping is uneven, so some lively towns are missing,
-          and gaps of a point or so mean little.
-        </p>
-        <p>
-          Quiet surroundings limits residents per square mile, averaged from the
-          Census block groups overlapping each hex. The counts come from the
-          EPA’s 2021 data and predate recent growth.
-        </p>
-        <h3>Hiking access</h3>
-        <p>
-          Hiking access averages how a place ranks for miles of unpaved trail
-          and for its share of open public land, each within 5 and 10 miles.
-          Trails come from OpenStreetMap, where volunteers map some areas more
-          fully than others. Public land comes from the{' '}
-          <a href="https://www.usgs.gov/programs/gap-analysis-project/science/pad-us-data-overview">
-            USGS Protected Areas Database
-          </a>
-          . The score can’t tell how scenic, steep or crowded a trail is.
-        </p>
-        <h3>Climate risks</h3>
-        <p>
-          This filter hides places with a high risk, or an elevated one too, for
-          each risk you pick. It compares places. It is not a forecast for an
-          address, and a lower rating does not mean safe.
-        </p>
-        <p>
-          Rising seas is the share of land that NOAA projects would flood with
-          one meter of sea level rise by 2100, high from {risks.seas.high}%.
-          Flash floods and landslides multiplies how steep the land is within
-          three miles by how much rain falls in a once-in-100-years day, high in
-          the top 5% of the region. Extreme heat counts projected days above
-          95°F around mid-century with intermediate emissions, high from{' '}
-          {risks.heat.high} days.
-        </p>
-        <p>
-          River flooding on flatter land, wind, wildfire and drought are not
-          covered. The rain estimates use past records, so they do not include
-          future warming.
-        </p>
-        <h3>Eight layers, one score</h3>
-        <p>
-          Value grocers measures miles to the nearest Trader Joe’s, ALDI or
-          Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
-          or similar full-service club. These and Target are straight-line
-          distances from the hex center. Libraries and coffee shops are counts
-          within five miles. Terrain measures the standard deviation of
-          elevation in meters inside the hex. These six layers use regional
-          percentiles. Closer stores and clubs, more amenities and hillier
-          terrain score higher. Ties share their average rank.
-        </p>
-        <p>
-          The{' '}
-          <a href="https://www.epa.gov/smartgrowth/national-walkability-index-user-guide-and-methodology">
-            EPA National Walkability Index
-          </a>{' '}
-          (2021) rates areas from 1 to 20 using street connectivity, land use
-          and access to transit. Each hex averages the overlapping Census block
-          groups by area. Walkability uses a fixed scale. We subtract 1 from the
-          EPA index and divide by 19, so 1 scores 0 and 20 scores 1.
-        </p>
-        <p>
-          The Gem score is the average of your active layer scores multiplied by
-          100. Gray areas are outside the grid or hidden by your choices.
-        </p>
-        <h3>Coverage and sources</h3>
-        <p>
-          A layer scores zero when no store or club is within 100 miles, no
-          matching amenities or lively small town are nearby, or terrain or
-          walkability data is missing. Directory coverage varies. A zero count
-          means no matching location in the data.
-        </p>
-        <p>
-          H3 resolution {g.resolution} ·{' '}
-          <a href="https://github.com/evansiroky/timezone-boundary-builder">
-            Time zone boundaries
-          </a>{' '}
-          ·{' '}
-          <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">
-            US Census
-          </a>{' '}
-          ·{' '}
-          <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>{' '}
-          (November 2026) ·{' '}
-          <a href="https://www.openstreetmap.org/copyright">
-            OpenStreetMap contributors
-          </a>{' '}
-          · <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> ·{' '}
-          <a href="https://www.naturalearthdata.com/">Natural Earth</a>
-        </p>
-        <Author />
-      </article>
-    </dialog>
-  )
-}
-function Author() {
-  return (
-    <p className="author">
-      Made by{' '}
-      <a href="https://notar.nyc" target="_blank" rel="noopener">
-        Justin Notarfrancesco
-      </a>
-    </p>
-  )
-}
+
 function App({ g }: { g: Grid }) {
-  const [prefs, setPrefs] = useState(defaults),
-    [tab, setTab] = useState<'filters' | 'top'>('filters')
-  const [selected, select] = useState(-1),
+  const states = useMemo(
+    () =>
+      Array.from(
+        new Set(Array.from(new Set(g.county), (i) => g.counties[i][1])),
+      ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
+    [g],
+  )
+  const [opening] = useState(() => readAddress(g, states))
+  const [choices, setChoices] = useState(opening.choices)
+  // What to go back to after a reset or preset, until the next change.
+  const [undo, setUndo] = useState<{ label: string; choices: Choices }>()
+  const [tab, setTab] = useState<Tab>('filters')
+  const [selected, select] = useState(opening.selected),
     [place, setPlace] = useState(-1),
-    [target, setTarget] = useState<Target | null>(null)
+    [target, setTarget] = useState<Target | null>(
+      opening.selected >= 0 ? { i: opening.selected } : null,
+    )
   const [about, setAbout] = useState(false),
     [collapsed, collapse] = useState(false),
-    [sheet, setSheet] = useState(false)
+    [sheet, setSheet] = useState(false),
+    [tall, setTall] = useState(false)
+  const [welcome, setWelcome] = useState(
+    () => !location.hash && !read('welcomed'),
+  )
+  const { saved, toggle: toggleSaved } = useSaved(g)
   const panels = {
     filters: useRef<HTMLDivElement>(null),
     top: useRef<HTMLDivElement>(null),
+    saved: useRef<HTMLDivElement>(null),
   }
-  const offsets = useRef({ filters: 0, top: 0 })
+  const offsets = useRef({ filters: 0, top: 0, saved: 0 })
   // Return to where each tab was left, including after the panel was hidden.
   useLayoutEffect(() => {
     const panel = panels[tab].current
     if (panel) panel.scrollTop = offsets.current[tab]
   }, [tab, sheet, collapsed])
-  // Both panels stay mounted so open filter cards survive a tab switch.
-  const panelProps = (key: typeof tab) => ({
+  // Every panel stays mounted so open filter cards survive a tab switch.
+  const panelProps = (key: Tab) => ({
     className: 'scroll',
     hidden: tab !== key,
     ref: panels[key],
@@ -608,64 +131,83 @@ function App({ g }: { g: Grid }) {
         offsets.current[key] = e.currentTarget.scrollTop
     },
   })
-  const [excluded, setExcluded] = useState(() => new Set<string>())
-  const states = useMemo(
-    () =>
-      Array.from(
-        new Set(Array.from(new Set(g.county), (i) => g.counties[i][1])),
-      ).sort((a, b) => stateNames[a].localeCompare(stateNames[b])),
-    [g],
-  )
-  const [urban, setUrban] = useState(urbanDefaults)
-  const [airportRadius, setAirportRadius] = useState(airportDefaults)
-  const [water, setWater] = useState(waterDefaults)
-  const [quiet, setQuiet] = useState(quietDefaults)
-  const [climate, setClimate] = useState(climateDefaults)
-  const settings = useMemo<Settings>(
-    () => ({
-      prefs,
-      excluded,
-      urban,
-      airport: airportRadius,
-      water,
-      quiet,
-      climate,
-    }),
-    [prefs, excluded, urban, airportRadius, water, quiet, climate],
-  )
+
+  const { prefs, urban, airport, water, quiet, climate } = choices
+  function update(next: (c: Choices) => Choices) {
+    performance.mark('filter-input')
+    setUndo(undefined)
+    setChoices(next)
+  }
+  const set =
+    <K extends keyof Choices>(key: K) =>
+    (value: Choices[K]) =>
+      update((c) => ({ ...c, [key]: value }))
+  function change(j: number, values: Partial<Preference>) {
+    update((c) => ({
+      ...c,
+      prefs: c.prefs.map((p, k) => (j === k ? { ...p, ...values } : p)),
+    }))
+  }
+  function replaceAll(label: string, next: Choices) {
+    update(() => next)
+    setUndo({ label, choices })
+  }
+  function withPreset(key: PresetKey, base: Choices): Choices {
+    const next = presets.find((p) => p.key === key)!.settings()
+    return {
+      ...base,
+      ...next,
+      // Keep chosen limits for the next time they are must-haves.
+      prefs: next.prefs.map((p, j) => ({
+        ...p,
+        walkMinimum: base.prefs[j].walkMinimum,
+        miles: base.prefs[j].miles,
+      })),
+    }
+  }
+  const settings = useMemo(() => toSettings(choices, states), [choices, states])
+  const preset = activePreset(choices)
+
   // The map keeps its last settings until the data for new ones arrives.
   const { ready, failed, retry } = useColumns(
     g,
     useMemo(() => plan(settings).files, [settings]),
   )
   const [shown, show] = useState(settings)
+  // An opening link can need data the map doesn't have yet.
+  const [started, start] = useState(ready)
   if (ready && shown !== settings) show(settings)
-  const { preset: finished, scored } = useMemo(() => plan(shown), [shown])
+  if (ready && !started) start(true)
+  const drawn = useMemo(
+    () => (started ? shown : toSettings(startingChoices(), states)),
+    [started, shown, states],
+  )
+  const { preset: finished, scored } = useMemo(() => plan(drawn), [drawn])
   const stateFlags = useMemo(
-    () => stateMask(g.county, g.counties, shown.excluded),
-    [g, shown.excluded],
+    () => stateMask(g.county, g.counties, drawn.excluded),
+    [g, drawn.excluded],
   )
   const mask = useMemo(
-    () => (g.urban ? exclusions(g.urban, shown.urban, stateFlags) : stateFlags),
-    [g, shown.urban, stateFlags],
+    () => (g.urban ? exclusions(g.urban, drawn.urban, stateFlags) : stateFlags),
+    [g, drawn.urban, stateFlags],
   )
   // A finished preset already accounts for its own airport and quiet filters.
   const filtered = useMemo(() => {
     if (finished) return undefined
     let flags = mask
     if (g.airportTenths)
-      flags = airportMask(g.airportTenths, shown.airport, flags)
-    flags = waterMask(g.water, shown.water, flags)
-    if (g.density) flags = quietMask(g.density, shown.quiet, flags)
-    return climateMask(g.climate, shown.climate, flags)
+      flags = airportMask(g.airportTenths, drawn.airport, flags)
+    flags = waterMask(g.water, drawn.water, flags)
+    if (g.density) flags = quietMask(g.density, drawn.quiet, flags)
+    return climateMask(g.climate, drawn.climate, flags)
   }, [
     g,
     finished,
     mask,
-    shown.airport,
-    shown.water,
-    shown.quiet,
-    shown.climate,
+    drawn.airport,
+    drawn.water,
+    drawn.quiet,
+    drawn.climate,
   ])
   const result = useMemo(
     () =>
@@ -673,33 +215,77 @@ function App({ g }: { g: Grid }) {
         ? g.results[finished]!
         : scored
           ? hide(g.scores!, g.results.metroburb!.total, filtered)
-          : calculate(g.floors, g.values, shown.prefs, filtered),
-    [g, finished, scored, shown.prefs, filtered],
+          : calculate(g.floors, g.values, drawn.prefs, filtered),
+    [g, finished, scored, drawn.prefs, filtered],
   )
-  function reset() {
-    setPrefs(defaults())
-    setExcluded(new Set())
-    setUrban(urbanDefaults())
-    setAirportRadius(airportDefaults())
-    setWater(waterDefaults())
-    setQuiet(quietDefaults())
-    setClimate(climateDefaults())
-  }
-  const preset = activePreset({ prefs, airport: airportRadius, quiet })
-  function applyPreset(key: PresetKey) {
-    performance.mark('filter-input')
-    const next = presets.find((p) => p.key === key)!.settings()
-    // Keep the walkability minimum for the next time it is a Need.
-    setPrefs((prev) =>
-      next.prefs.map((p, j) => ({ ...p, walkMinimum: prev[j].walkMinimum })),
-    )
-    setAirportRadius(next.airport)
-    setQuiet(next.quiet)
-  }
-  function change(j: number, values: Partial<Preference>) {
-    performance.mark('filter-input')
-    setPrefs((prev) => prev.map((p, k) => (j === k ? { ...p, ...values } : p)))
-  }
+  const readyMade = g.presets.find((p) => p.key === finished)
+  const places = useMemo(
+    () => readyMade?.places ?? topPlaces(result.scores, g.city, g.county),
+    [g, readyMade, result],
+  )
+  const impact = useMemo(
+    () => readyMade?.impact ?? impactOf(g, drawn),
+    [g, readyMade, drawn],
+  )
+  const active = activeFilters(choices, g.cities, stateNames)
+  // The filters most worth loosening when nothing is left.
+  const culprits = active
+    .map((f) => ({ ...f, ...(impact[f.key] ?? { hides: 0, alone: 0 }) }))
+    .filter((f) => f.hides)
+    .sort((a, b) => b.alone - a.alone || b.hides - a.hides)
+  const total = result.total
+    ? active.length
+      ? `${count(result.count)} of ${count(g.n)} areas match`
+      : `Comparing all ${count(g.n)} areas`
+    : 'Nothing to rank by yet'
+
+  // Screen readers hear the new count once changes settle.
+  const [spoken, speak] = useState('')
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => speak(total), 700)
+    return () => clearTimeout(timer)
+  }, [ready, total])
+
+  // Keep the address in step, so refresh, Back and copied links all work.
+  const address = useMemo(() => {
+    const q = encode(choices, g.cities)
+    if (selected >= 0) q.set('at', cellHex(g.cells[selected]))
+    return q.toString()
+  }, [choices, selected, g])
+  const written = useRef<string>(undefined)
+  useEffect(() => {
+    const first = written.current === undefined
+    if (written.current === address) return
+    const save = () => {
+      written.current = address
+      const url = address ? '#' + address : location.pathname + location.search
+      // Tidy an opening link in place, then add a step per change.
+      if (first) history.replaceState(null, '', url)
+      else history.pushState(null, '', url)
+    }
+    if (first) return save()
+    const timer = setTimeout(save, urlDelay)
+    return () => clearTimeout(timer)
+  }, [address])
+  useEffect(() => {
+    function onBack() {
+      const next = readAddress(g, states)
+      const q = encode(next.choices, g.cities)
+      if (next.selected >= 0) q.set('at', cellHex(g.cells[next.selected]))
+      written.current = q.toString()
+      setUndo(undefined)
+      setChoices(next.choices)
+      setPlace(-1)
+      select((old) => {
+        if (old !== next.selected) setTarget({ i: next.selected })
+        return next.selected
+      })
+    }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [g, states])
+
   function choose(i: number, zoom = false, place = -1) {
     setPlace(place)
     select(i)
@@ -710,20 +296,64 @@ function App({ g }: { g: Grid }) {
     select(-1)
     setTarget({ i: -1 })
   }
+  const closeWelcome = useCallback(() => {
+    write('welcomed', '1')
+    setWelcome(false)
+  }, [])
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !about) {
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !document.querySelector('dialog[open]')
+      ) {
         if (selected >= 0) closeDetails()
         setSheet(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [about, selected])
+  }, [selected])
+
+  const resetAll = () => replaceAll('Everything was reset.', startingChoices())
+  const chips = active.length > 0 && (
+    <div className="active-filters" role="group" aria-label="Active filters">
+      <span>Only showing</span>
+      <div className="chips removable">
+        {active.map((f) => (
+          <button
+            key={f.key}
+            aria-label={`Remove filter: ${f.label}`}
+            onClick={() => update(f.remove)}
+          >
+            {f.label}
+            <X size={14} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
   return (
     <main
-      className={(collapsed ? 'collapsed ' : '') + (sheet ? 'sheet-open' : '')}
+      className={
+        (collapsed ? 'collapsed ' : '') +
+        (sheet ? 'sheet-open ' : '') +
+        (tall ? 'tall' : '')
+      }
     >
+      <a
+        className="skip"
+        href="#search"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('place-search')?.focus()
+        }}
+      >
+        Skip to place search
+      </a>
+      <p className="unseen" role="status">
+        {spoken}
+      </p>
       <aside className="sidebar" aria-label="Gem Finder controls">
         <header>
           <div className="brand">
@@ -734,53 +364,73 @@ function App({ g }: { g: Grid }) {
             </div>
           </div>
           <button
-            className="icon hide-side"
+            className="icon"
             aria-label="Collapse sidebar"
             onClick={() => collapse(true)}
           >
             <PanelLeftClose size={19} />
           </button>
-          <button
-            className="icon close-sheet"
-            aria-label="Close filters"
-            onClick={() => setSheet(false)}
-          >
-            <ChevronDown />
-          </button>
         </header>
-        <nav>
-          {(['filters', 'top'] as const).map((key, j) => (
+        <nav aria-label="Panels">
+          {tabs.map(([key, title, Icon]) => (
             <button
               key={key}
               aria-pressed={tab === key}
               onClick={() => setTab(key)}
             >
-              {j ? <Trophy size={17} /> : <SlidersHorizontal size={17} />}
-              {j ? 'Top 25' : 'Filters'}
+              <Icon size={17} />
+              {title}
+              {key === 'saved' && saved.length > 0 && ` ${saved.length}`}
             </button>
           ))}
+          <button
+            className="icon sheet-only"
+            aria-label={tall ? 'Make panel shorter' : 'Make panel taller'}
+            onClick={() => setTall(!tall)}
+          >
+            {tall ? <ChevronDown /> : <ChevronUp />}
+          </button>
+          <button
+            className="icon sheet-only"
+            aria-label="Close panel"
+            onClick={() => setSheet(false)}
+          >
+            <X />
+          </button>
         </nav>
+        {tab !== 'saved' && chips}
         <div {...panelProps('filters')}>
           <div className="section-title row">
-            <h2>What matters to you</h2>
-            <button className="link" onClick={reset}>
+            <h2>Start with</h2>
+            <button className="link" onClick={resetAll}>
               <RotateCcw size={14} />
-              Reset
+              Reset all
             </button>
           </div>
           <div className="presets">
-            <Segments
-              label="Start from a preset"
-              options={presets.map((p) => [p.key, p.title] as const)}
-              value={preset?.key}
-              change={applyPreset}
-            />
-            <p>
-              {preset?.note ?? 'Your own mix. Pick a preset to start over.'}
-            </p>
+            <div className="chips" role="group" aria-label="Presets">
+              {presets.map((p) => (
+                <button
+                  key={p.key}
+                  aria-pressed={preset?.key === p.key}
+                  onClick={() =>
+                    preset?.key !== p.key &&
+                    replaceAll(
+                      `Switched to ${p.title}.`,
+                      withPreset(p.key, choices),
+                    )
+                  }
+                >
+                  {p.title}
+                </button>
+              ))}
+            </div>
+            <p>{preset?.note ?? 'Your own mix. Pick a preset to start over.'}</p>
           </div>
+          <h2>Rank places by</h2>
           <p className="section-note">
-            Wants raise a place’s score. Needs also hide places that fall short.
+            Want raises a place’s score. Must have also hides places without it.
+            Select a name to see what it measures or make it count double.
           </p>
           {layerGroups.map(({ title, layers }) => (
             <section className="layer-group" key={title}>
@@ -791,32 +441,61 @@ function App({ g }: { g: Grid }) {
                   j={j}
                   p={prefs[j]}
                   cutoff={g.cutoffs[j]}
+                  impact={impact[`need-${j}`]}
                   change={(v) => change(j, v)}
                 />
               ))}
             </section>
           ))}
           <div className="section-title row">
-            <h2>Where to look</h2>
+            <h2>Only show places</h2>
           </div>
+          <p className="section-note">
+            These hide places without changing any scores.
+          </p>
           <StateFilter
             states={states}
-            excluded={excluded}
-            update={setExcluded}
+            chosen={choices.states}
+            impact={impact.states}
+            update={set('states')}
           />
-          <UrbanFilter g={g} settings={urban} update={setUrban} />
-          <AirportFilter radius={airportRadius} update={setAirportRadius} />
-          <WaterFilter settings={water} update={setWater} />
-          <QuietFilter quiet={quiet} update={setQuiet} />
-          <ClimateFilter settings={climate} update={setClimate} />
+          <UrbanFilter
+            g={g}
+            settings={urban}
+            impact={impact.urban}
+            update={set('urban')}
+          />
+          <AirportFilter
+            radius={airport}
+            impact={impact.airport}
+            update={set('airport')}
+          />
+          <WaterFilter
+            settings={water}
+            impact={impact.water}
+            update={set('water')}
+          />
+          <QuietFilter
+            quiet={quiet}
+            impact={impact.quiet}
+            update={set('quiet')}
+          />
+          <ClimateFilter
+            settings={climate}
+            impact={impact.climate}
+            update={set('climate')}
+          />
         </div>
         <div {...panelProps('top')}>
           <div className="section-title row">
-            <h2>Top 25 places</h2>
-            <span className="muted">Gem score</span>
+            <h2>Top {places.length === 25 ? '25 ' : ''}places</h2>
+            <span className="muted">Best Gem score</span>
           </div>
+          {!places.length && (
+            <p className="empty">No places match your choices.</p>
+          )}
           <ol>
-            {result.top.map((i, k) => (
+            {places.map(({ i, areas }, k) => (
               <li key={i}>
                 <button
                   onClick={() => choose(i, true)}
@@ -829,6 +508,7 @@ function App({ g }: { g: Grid }) {
                       {g.city[i] === 0xffff
                         ? 'Outside Census places'
                         : county(g, i)}
+                      {areas > 1 && ` · ${count(areas)} areas`}
                     </small>
                   </span>
                   <b>{result.scores[i].toFixed(1)}</b>
@@ -838,15 +518,46 @@ function App({ g }: { g: Grid }) {
             ))}
           </ol>
         </div>
+        <div {...panelProps('saved')}>
+          <div className="section-title row">
+            <h2>Saved places</h2>
+            {saved.length > 0 && <span className="muted">Gem score</span>}
+          </div>
+          <Saved
+            g={g}
+            result={result}
+            prefs={drawn.prefs}
+            saved={saved}
+            selected={selected}
+            choose={(i) => choose(i, true)}
+            remove={toggleSaved}
+          />
+        </div>
+        {undo && (
+          <div className="undo">
+            <span role="status">{undo.label}</span>
+            <button
+              className="link"
+              onClick={() => update(() => undo.choices)}
+            >
+              <Undo2 size={14} />
+              Undo
+            </button>
+            <button
+              className="icon"
+              aria-label="Dismiss"
+              onClick={() => setUndo(undefined)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         <footer>
           <div>
             <div className="count">
               <Hexagon size={17} />
               {ready ? (
-                <>
-                  <strong>{result.count.toLocaleString('en-US')}</strong> places
-                  match
-                </>
+                <strong>{total}</strong>
               ) : failed ? (
                 <button className="link" onClick={retry}>
                   Couldn’t update. Try again
@@ -855,8 +566,13 @@ function App({ g }: { g: Grid }) {
                 'Updating the map…'
               )}
             </div>
-            <p>in the US Eastern and Central time zones</p>
+            <p>About 2 sq mi each, in Eastern and Central time</p>
           </div>
+          {tab === 'filters' && (
+            <button className="primary sheet-only" onClick={() => setTab('top')}>
+              Show places
+            </button>
+          )}
           <button
             className="icon"
             title="About the data"
@@ -871,10 +587,17 @@ function App({ g }: { g: Grid }) {
         <MapView
           grid={g}
           result={result}
+          states={states}
           selection={selected}
           place={selected < 0 ? -1 : place}
           target={target}
+          sheet={sheet && (tall ? 'tall' : 'half')}
           choose={choose}
+          chooseState={(code) => {
+            closeDetails()
+            set('states')([code])
+            setTarget({ i: -1, state: code })
+          }}
           about={() => setAbout(true)}
           collapsed={collapsed}
           expand={() => collapse(false)}
@@ -884,11 +607,13 @@ function App({ g }: { g: Grid }) {
             key={selected}
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
-            settings={shown}
+            settings={drawn}
             place={place}
             g={g}
             i={selected}
             result={result}
+            saved={saved.includes(selected)}
+            save={() => toggleSaved(selected)}
             close={closeDetails}
           />
         )}
@@ -906,71 +631,70 @@ function App({ g }: { g: Grid }) {
             )}
           </div>
         )}
-        {ready && !result.count && (
+        {ready && !result.count && selected < 0 && (
           <div className="notice floating">
             <strong>
-              {result.total ? 'No matching places' : 'No preferences selected'}
+              {result.total ? 'No matching places' : 'Nothing to rank by'}
             </strong>
-            <span>
-              {result.total
-                ? excluded.size === states.length
-                  ? 'Select at least one state.'
-                  : climate.avoid.length
-                    ? 'Try avoiding fewer climate risks, or high risks only.'
-                    : water.enabled
-                      ? 'Try a larger shoreline radius or pick more kinds of water.'
-                      : airportRadius.enabled
-                        ? 'Try increasing the airport radius or relaxing other filters.'
-                        : quiet.enabled
-                          ? 'Try allowing more people per square mile.'
-                          : excluded.size
-                            ? 'Try including more states or relaxing other filters.'
-                            : mask
-                              ? 'Try avoiding fewer cities or relaxing other filters.'
-                              : prefs[walkabilityLayer].on &&
-                                  prefs[walkabilityLayer].required
-                                ? 'Try lowering the walkability minimum.'
-                                : 'Try changing a Need to a Want.'
-                : 'Set at least one preference to Want or Need.'}
-            </span>
-            <button className="link" onClick={reset}>
-              Reset filters
+            {result.total ? (
+              <>
+                <span>
+                  {culprits[0]?.alone
+                    ? 'Remove one of these to see places again.'
+                    : 'No single filter is the cause. Remove a few, starting with the ones that hide the most.'}
+                </span>
+                {culprits.slice(0, 3).map((f) => (
+                  <button
+                    className="culprit"
+                    key={f.key}
+                    onClick={() => update(f.remove)}
+                  >
+                    <X size={14} />
+                    <span>{f.label}</span>
+                    <small>
+                      {f.alone
+                        ? `brings back ${count(f.alone)}`
+                        : `hides ${count(f.hides)}`}
+                    </small>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <span>Set at least one preference to Want or Must have.</span>
+            )}
+            <button className="link" onClick={resetAll}>
+              Reset all
             </button>
           </div>
         )}
       </div>
       <div className="mobilebar">
-        <div className="brand">
-          <img src="/gem.svg" width={28} alt="" />
-          Gem Finder
-        </div>
-        <button
-          onClick={() => {
-            setTab('filters')
-            setSheet(true)
-          }}
-        >
-          <SlidersHorizontal size={16} />
-          Filters
-        </button>
-        <button
-          onClick={() => {
-            setTab('top')
-            setSheet(true)
-          }}
-        >
-          <Trophy size={16} />
-          Top 25
-        </button>
+        <img src="/gem.svg" width={28} alt="Gem Finder" />
+        {tabs.map(([key, title, Icon]) => (
+          <button
+            key={key}
+            onClick={() => {
+              setTab(key)
+              setSheet(true)
+            }}
+          >
+            <Icon size={16} />
+            {title}
+          </button>
+        ))}
       </div>
-      {sheet && (
-        <button
-          className="veil"
-          aria-label="Dismiss panel"
-          onClick={() => setSheet(false)}
+      {about && <About g={g} close={() => setAbout(false)} />}
+      {welcome && (
+        <Welcome
+          states={states}
+          close={closeWelcome}
+          start={(key, chosen) => {
+            update((c) => ({ ...withPreset(key, c), states: chosen }))
+            setTab('top')
+            closeWelcome()
+          }}
         />
       )}
-      {about && <About g={g} close={() => setAbout(false)} />}
     </main>
   )
 }

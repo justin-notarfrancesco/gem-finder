@@ -1,4 +1,5 @@
 import { Plane } from 'lucide-react'
+import type { Impact } from './impact'
 import { FilterCard, Slider } from './controls'
 import type { airportDefaults } from './score'
 
@@ -7,9 +8,11 @@ type Radius = ReturnType<typeof airportDefaults>
 
 export default function AirportFilter({
   radius,
+  impact,
   update,
 }: {
   radius: Radius
+  impact?: Impact[keyof Impact]
   update: (next: Radius) => void
 }) {
   const { enabled, miles } = radius
@@ -18,6 +21,7 @@ export default function AirportFilter({
       icon={Plane}
       title="Near a major airport"
       summary={enabled ? `Within ${miles} mi` : 'Any'}
+      impact={impact}
       active={enabled}
     >
       <Slider

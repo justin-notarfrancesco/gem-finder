@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Building2, X } from 'lucide-react'
+import type { Impact } from './impact'
 import { FilterCard, Segments } from './controls'
 import type { Grid } from './data'
 import type { UrbanSettings } from './urban'
@@ -32,10 +33,12 @@ function normalize(value: string) {
 export default function UrbanFilter({
   g,
   settings,
+  impact,
   update,
 }: {
   g: Grid
   settings: UrbanSettings
+  impact?: Impact[keyof Impact]
   update: (v: UrbanSettings) => void
 }) {
   const [query, setQuery] = useState('')
@@ -73,6 +76,7 @@ export default function UrbanFilter({
       icon={Building2}
       title="Avoid cities"
       summary={summary}
+      impact={impact}
       active={active}
       onClose={() => setQuery('')}
     >
