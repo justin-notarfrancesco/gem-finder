@@ -188,7 +188,7 @@ test('deferred layers and the shared score are exact', () => {
   for (let j = 0; j < layerCount; j++) {
     const [column] = packed('layer-' + j)
     const layer = g.divisors[j]
-      ? Float32Array.from(column, (v) => v / g.divisors[j])
+      ? Float32Array.from(column, (v) => (v | 0) / g.divisors[j])
       : new Float32Array(column.buffer)
     same(layer, metrics.subarray(j * n, (j + 1) * n), 'layer ' + j)
   }

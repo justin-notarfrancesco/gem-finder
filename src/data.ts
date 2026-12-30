@@ -65,7 +65,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-11', init)
+  const r = await fetch('/data/' + name + '?v=towns-12', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -184,7 +184,7 @@ async function fetchColumn(g: Grid, file: ColumnFile) {
         decimals = new Float32Array(column.buffer)
       for (let i = 0; i < g.n; i++)
         g.values[i * layerCount + j] = divisor
-          ? column[i] / divisor
+          ? (column[i] | 0) / divisor
           : decimals[i]
     } else if (kind === 'preset') {
       const key = name as PresetKey

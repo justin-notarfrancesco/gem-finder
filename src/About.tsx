@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { clearGap, enoughVenues, epaMinimum, groupMiles, needMiles, townMiles } from './score'
+import { clearGap, enoughVenues, epaMinimum, groupMiles, needMiles, townMiles, venueFade } from './score'
 
 function Author() {
   return (
@@ -157,10 +157,11 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Value grocers measures miles to the nearest Trader Joe’s, ALDI or
         Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
         or similar full-service club. These and Target are straight-line
-        distances from the hex center. Libraries and coffee shops are counts
-        within five miles. One library earns full credit, as do{' '}
-        {enoughVenues[1]} coffee shops, and fewer coffee shops earn a
-        proportional share.
+        distances from the hex center. Libraries and coffee shops earn full
+        credit within {venueFade[0]} miles, which fades to zero at{' '}
+        {venueFade[1]} miles. The nearest library sets that score. Coffee
+        shops average the nearest {enoughVenues[1]}, and any missing count as
+        zero. A must-have for either needs one within five miles.
         Terrain measures the standard deviation of elevation in meters inside
         the hex. Stores, clubs and terrain use regional percentiles. Closer
         stores and clubs and hillier terrain score higher. Ties share their average rank.

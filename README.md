@@ -99,8 +99,8 @@ The nine columns below are stored as raw measurements in `raw.bin` and normalize
 | Value grocers | Miles to nearest Trader Joe's, ALDI or Lidl, capped at 100 | Closer |
 | Target | Miles to nearest store, capped at 100 | Closer |
 | Athletic clubs | Miles to nearest premium full-service club, capped at 100 | Closer |
-| Libraries | Library points within 5 miles, including institutional libraries | At least 1 |
-| Coffee shops | Coffee shop points within 5 miles, including coffee-focused cafés | More, up to 5 |
+| Libraries | Library points within 5 miles, including institutional libraries | Nearest one closer |
+| Coffee shops | Coffee shop points within 5 miles, including coffee-focused cafés | Nearest 5 closer |
 | Terrain | Population standard deviation of valid elevation samples in the hex, in meters | Higher |
 | EPA walkability | Area-weighted National Walkability Index, from 1 to 20 | Higher |
 | Lively small town | Strength of the best small town within 15 miles, faded by distance, from 0 to 100 | Higher |
@@ -109,6 +109,8 @@ The nine columns below are stored as raw measurements in `raw.bin` and normalize
 Store and club locations combine [OpenStreetMap](https://www.openstreetmap.org/copyright) brand, shop and leisure tags (Trader Joe's and Target retrieved December 6, 2026, the others December 28, 2026) with [Overture Places](https://docs.overturemaps.org/guides/places/) release 2026-11-18.0. The chain directories ([Target](https://www.target.com/store-locator/store-directory), [Trader Joe's](https://locations.traderjoes.com/)) are checked at city level within 15 miles of matched Census points. The audit covers 77 directory pages. Cities without a matching point or outside the audit bounds are reported separately. Four additional Target locations had official coordinates and hours. Three listings had no hours and were left out of the supplemental set. See the generated quality report for details. This is a coverage check, not an exhaustive certification of open stores. ALDI, Lidl and the clubs have no directory audit. The quality report lists the location count for each chain.
 
 Athletic clubs covers Life Time, Equinox, Midtown Athletic Club, VillaSport, Chelsea Piers, VIDA Fitness, The St. James, East Bank Club, The Houstonian and Lakeshore Sport & Fitness. These are premium clubs that combine a gym with amenities such as pools, courts, spas or studios. An Overture club record counts only within 40 miles of a listed club mapped in OpenStreetMap, which removes isolated businesses with a similar name. A new club far from any existing one can be missed. Budget gyms, single-discipline studios and golf or country clubs are left out. The list is `CLUBS` in [the metrics script](scripts/metrics.py).
+
+Each library and coffee shop earns full credit within 2 miles of the hex center, falling in a straight line to zero at 10 miles. Libraries score the nearest one. Coffee shops average the nearest five, counting any missing as zero. The raw columns keep the count within 5 miles, which is what a must-have checks. In `metrics.bin`, a negative library or coffee score means there is credit but nothing within 5 miles. Its size is the score.
 
 Libraries and coffee shops use Overture US records with open or unknown status and confidence of at least 0.6 for libraries and 0.65 for coffee shops. The library category excludes Little Free Library boxes by name and two records with a wrong location. Coffee shops include the coffee_shop category and cafés with coffee-specific names. Points of the same store or club chain within 450 m are collapsed. Other venues with a matching normalized name merge within 120 m. Very close pairs also merge within 45 m for libraries or 18 m for coffee shops. This can miss individual venues or retain stale listings, especially in dense neighborhoods.
 

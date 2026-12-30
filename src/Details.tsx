@@ -30,6 +30,7 @@ import { descriptions } from './Preferences'
 import { reasons } from './reasons'
 import {
   belowMinimum,
+  credit,
   contributions,
   displayOrder,
   grade,
@@ -37,6 +38,7 @@ import {
   hikingLayer,
   layerCount,
   livelyLayer,
+  venueFade,
   names,
   placeKey,
   rawText,
@@ -188,6 +190,7 @@ export function phrase(d: Details, row: number, j: number) {
     const town = townNear(d.smallTowns, row)
     return town ? `${town.name}, ${town.miles.toFixed(1)} mi` : 'none nearby'
   }
+  if (!raw && value) return `none within 5 mi, but some within ${venueFade[1]}`
   return `${raw || 'none'} within 5 mi`
 }
 // What lifts the score most, and what costs it the most.
@@ -196,7 +199,7 @@ function highlights(d: Details, row: number, prefs: Preference[]) {
     .filter((j) => prefs[j].on)
     .map((j) => ({
       j,
-      value: d.values[row * layerCount + j],
+      value: credit(d.values[row * layerCount + j]),
       weight: prefs[j].weight,
     }))
   const helps = on
@@ -462,7 +465,7 @@ function Facts({
                   : ''
               }
             >
-              {(100 * d.values[row * layerCount + j]).toFixed(1)}
+              {(100 * credit(d.values[row * layerCount + j])).toFixed(1)}
             </span>
             <b>{!prefs[j].on ? 'Off' : pts[j].toFixed(1)}</b>
           </div>

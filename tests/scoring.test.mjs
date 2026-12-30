@@ -40,6 +40,7 @@ import {
   townMiles,
   displayOrder,
   distanceLayers,
+  credit,
   enoughVenues,
   names,
   needCutoffs,
@@ -179,14 +180,15 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
     for (let i = 0; i < ordered.length; i++) {
       const k = ordered[i],
         prev = ordered[i - 1]
-      assert.ok(values[k] >= 0 && values[k] <= 1)
-      if (i && raw[prev] !== raw[k])
+      const venues = j === 3 || j === 4
+      assert.ok(credit(values[k]) <= 1 && (venues || values[k] >= 0))
+      if (!venues && i && raw[prev] !== raw[k])
         assert.ok(
           j < distanceLayers
             ? values[prev] >= values[k]
             : values[prev] <= values[k],
         )
-      if ((j === 3 || j === 4) && raw[k] === 0) assert.equal(values[k], 0)
+      if (venues) assert.equal(values[k] > 0, raw[k] > 0)
     }
     for (let k = j; k < raw.length; k += layerCount) {
       assert.ok(Number.isFinite(raw[k]))
@@ -194,12 +196,16 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
     }
   }
 })
-test('libraries and coffee shops level off, and a must-have needs just one', () => {
+test('library and coffee scores fade with distance, and a must-have needs just one', () => {
   enoughVenues.forEach((enough, k) => {
     const j = distanceLayers + k
     let some = 0
     for (let i = j; i < raw.length; i += layerCount) {
-      if (Math.abs(values[i] - Math.min(1, raw[i] / enough)) > 1e-6)
+      // Every venue within five miles earns at least 5/8, and none farther does.
+      const near = Math.min(enough, raw[i])
+      const least = (near * 0.625) / enough
+      const most = (near + (enough - near) * 0.625) / enough
+      if (credit(values[i]) < least - 0.001 || credit(values[i]) > most + 0.001)
         assert.fail(`layer ${j} at ${i}`)
       if (raw[i] >= 1) some++
     }

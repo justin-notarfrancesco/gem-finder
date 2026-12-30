@@ -28,6 +28,9 @@ AMENITIES = 5
 # How many libraries and coffee shops earn full credit. Keep in step with
 # enoughVenues in src/score.ts.
 ENOUGH = np.array([1, 5])
+# A library or coffee shop earns full credit up to the first distance in miles, then
+# less in a straight line to none at the second.
+VENUE_FADE = (2, 10)
 # Overture's lowest confidence for a record to count. Libraries go a little lower,
 # because many real ones fall just short of the usual cutoff.
 CONFIDENCE, LIBRARY_CONFIDENCE = 0.65, 0.6
@@ -251,12 +254,22 @@ def verify(stores):
     return report
 
 
+def venue_credit(tree, xyz, enough):
+    """Average the faded credit of the closest venues, as many as earn full marks."""
+    full, none = VENUE_FADE
+    away = tree.query(
+        xyz, k=list(range(1, enough + 1)), distance_upper_bound=chord(none)
+    )[0]
+    fade = np.where(np.isfinite(away), (none - miles(away)) / (none - full), 0)
+    return np.clip(fade, 0, 1).mean(axis=1)
+
+
 def amenities():
     grid = np.load(CACHE / "grid.npz")
     xyz = sphere(grid["xy"])
     points = inventory()
     audit = verify(points)
-    raw = []
+    raw, credit = [], []
     for j, (xy, _) in enumerate(points):
         tree = cKDTree(sphere(xy))
         if j < DISTANCE:
@@ -264,11 +277,13 @@ def amenities():
             vals[vals > 100] = -1
         else:
             vals = tree.query_ball_point(xyz, r=chord(5), return_length=True)
+            credit.append(venue_credit(tree, xyz, ENOUGH[j - DISTANCE]))
         raw.append(vals)
     np.savez(
         CACHE / "amenities.npz",
         ids=grid["ids"],
         raw=np.array(raw),
+        credit=np.array(credit),
         counts=[len(xy) for xy, _ in points],
     )
     (CACHE / "audit.json").write_text(json.dumps(audit, indent=2))
@@ -297,11 +312,15 @@ def export(terrain=None):
     # Preserve EPA's fixed scale across regions. Missing values (-1) score zero.
     walk_score = np.maximum(0, (walk["raw"] - 1) / 19)
     counts = slice(DISTANCE, AMENITIES)
-    venues = np.minimum(1, regional[counts] / ENOUGH[:, None])
+    # A minus sign marks credit from venues that are all over five miles away, which a
+    # must-have doesn't accept. Thousandths keep the files small.
+    venues = data["credit"].round(3)
+    venues[regional[counts] == 0] *= -1
     near = [rank(x, True) for x in regional[:DISTANCE]]
     hills = rank(regional[AMENITIES])
     scores = np.vstack([*near, venues, hills, walk_score, town["raw"] / 100, hiking["raw"] / 100])
-    assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0
+    assert np.isfinite(scores).all() and np.abs(scores).max() <= 1
+    assert np.delete(scores, counts, axis=0).min() >= 0
     for name, arr in [("raw.bin", raw), ("metrics.bin", scores)]:
         (OUT / name).write_bytes(
             gzip.compress(arr.astype("<f4").tobytes(), compresslevel=4, mtime=0)

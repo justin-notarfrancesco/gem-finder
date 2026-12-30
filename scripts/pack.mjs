@@ -154,18 +154,23 @@ save(
 for (const result of results.slice(1))
   save(`preset-${result.key}.bin`, encodeColumns([shown(result)]))
 
-// Percentile layers are whole numbers of half ranks, which compress better than
-// decimals. The others keep their exact bits.
+// Percentile layers are whole numbers of half ranks, and library and coffee scores
+// are thousandths. Both compress better than decimals. The others keep their exact
+// bits.
 const ranks = 2 * (n - 1)
 const divisors = []
 for (let j = 0; j < layerCount; j++) {
   const column = valueColumns.slice(j * n, (j + 1) * n)
-  const steps = Uint32Array.from(column, (v) => Math.round(v * ranks))
-  const exact = column.every((v, i) => Math.fround(steps[i] / ranks) === v)
-  divisors.push(exact ? ranks : 0)
+  const whole = (divisor) => Int32Array.from(column, (v) => Math.round(v * divisor))
+  const divisor =
+    [ranks, 1000].find((d) => {
+      const steps = whole(d)
+      return column.every((v, i) => Math.fround(steps[i] / d) === v)
+    }) ?? 0
+  divisors.push(divisor)
   save(
     `layer-${j}.bin`,
-    encodeColumns([exact ? steps : new Uint32Array(column.buffer)]),
+    encodeColumns([divisor ? whole(divisor) : new Uint32Array(column.buffer)]),
   )
 }
 save(

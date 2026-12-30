@@ -433,8 +433,8 @@ li b {
   font-family: var(--display);
   color: var(--gem);
 }
-/* Gold lettering with a band of light across it, which sweeps by when a place is
-   pointed at or opened. The dark edge keeps it readable on white. */
+/* Gold lettering with a band of light that keeps sweeping across it. The dark
+   edge keeps it readable on white. */
 .gold {
   color: transparent;
   background:
@@ -446,22 +446,20 @@ li b {
   -webkit-text-stroke: 0.015em var(--gold-edge);
   filter: drop-shadow(0 0.04em 0 var(--gold-edge));
   font-weight: 850;
+  animation: shine 2.8s ease-in-out infinite;
 }
 /* Scaled rather than set larger, so it stays centered with the other grades. */
 .grade.gold {
   transform: scale(1.3);
 }
-li button:hover .gold,
-.scoreline .gold,
-.hover .gold {
-  animation: shine 0.9s ease-out;
-}
+/* The light crosses in the first part of each loop, then rests out of sight. */
 @keyframes shine {
   from {
     background-position:
       100% 0,
       0 0;
   }
+  45%,
   to {
     background-position:
       0% 0,

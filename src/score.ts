@@ -20,11 +20,18 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
-// The next two count venues nearby. These many libraries and coffee shops earn
-// full credit, so a town with enough isn't outscored by a city with dozens.
+// The next two look for venues nearby. These many libraries and coffee shops earn
+// full credit, so a town with enough isn't outscored by a city with dozens. Each
+// counts fully up to the first distance in venueFade, then fades to nothing at the
+// second. Keep both in step with scripts/metrics.py.
 export const enoughVenues = [1, 5]
+export const venueFade = [2, 10]
 export const countsVenues = (j: number) =>
   j >= distanceLayers && j < distanceLayers + enoughVenues.length
+// How much of a layer's credit a hex earns, from 0 to 1. A value below zero marks
+// venues that are all over five miles away. They earn credit but don't meet a
+// must-have.
+export const credit = (value: number) => Math.abs(value)
 // The farthest a must-have allows for each distance layer, in miles, until
 // someone picks their own limit.
 export const needMiles = [10, 10, 25]
@@ -164,7 +171,7 @@ export function calculate(
         const k = layerCount * i + j
         const value = values[k]
         if (belowMinimum(value, floors, j, prefs[j])) continue outer
-        sum += weights[j] * value
+        sum += weights[j] * credit(value)
       }
       scores[i] = (100 * sum) / total
     }
@@ -331,14 +338,14 @@ export function setsApart(
 ): Apart[] {
   const on = prefs.flatMap((p, j) => (p.on ? [j] : []))
   const average = on.map(
-    (j) => rows.reduce((sum, row) => sum + row[j], 0) / rows.length,
+    (j) => rows.reduce((sum, row) => sum + credit(row[j]), 0) / rows.length,
   )
   return rows.map((row) => {
     const apart: Apart = {}
     let most = clearGap,
       least = -clearGap
     on.forEach((j, k) => {
-      const gap = 100 * (row[j] - average[k])
+      const gap = 100 * (credit(row[j]) - average[k])
       if (gap >= most) {
         apart.stronger = j
         most = gap
@@ -387,7 +394,9 @@ export function contributions(
   score: number,
 ) {
   const exact = prefs.map((p, j) =>
-    p.on && total ? (1000 * p.weight * values[i * layerCount + j]) / total : 0,
+    p.on && total
+      ? (1000 * p.weight * credit(values[i * layerCount + j])) / total
+      : 0,
   )
   const points = exact.map(Math.floor)
   const target =
