@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { viewed } from './analytics'
 import { riskKeys, riskLevel, risks } from './climate'
 import { county, label, loadDetails, type Details, type Grid } from './data'
 import { phrase } from './Details'
+import { Grade } from './controls'
 import Dialog from './Dialog'
-import { displayOrder, grade, names, type Preference, type Result } from './score'
+import { displayOrder, names, type Preference, type Result } from './score'
 import { densityAt } from './towns'
 import { closestShore, waterDefaults } from './water'
 
 const most = 4
-export const scoreText = (r: Result, i: number) =>
-  r.scores[i] >= 0 ? grade(r.scores[i]) : r.total ? 'Ruled out' : '–'
+const scoreMark = (r: Result, i: number) =>
+  r.scores[i] >= 0 ? (
+    <Grade score={r.scores[i]} />
+  ) : (
+    <b>{r.total ? 'Ruled out' : '–'}</b>
+  )
 
 type Props = {
   g: Grid
@@ -60,7 +65,7 @@ export default function Saved(props: Props) {
                   <strong>{label(g, i)}</strong>
                   <small>{county(g, i)}</small>
                 </span>
-                <b>{scoreText(result, i)}</b>
+                {scoreMark(result, i)}
               </button>
               <button
                 className="icon"
@@ -116,8 +121,8 @@ function Compare({
       current = false
     }
   }, [])
-  const rows: [string, (d: Details, row: number, i: number) => string][] = [
-    ['Gem score', (_d, _row, i) => scoreText(result, i)],
+  const rows: [string, (d: Details, row: number, i: number) => ReactNode][] = [
+    ['Gem score', (_d, _row, i) => scoreMark(result, i)],
     ...displayOrder.map((j): (typeof rows)[number] => [
       names[j] + (prefs[j].on ? '' : ' (off)'),
       (d, row) => phrase(d, row, j),

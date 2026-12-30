@@ -14,6 +14,7 @@ import {
   Waves,
   X,
 } from 'lucide-react'
+import { Grade } from './controls'
 import { missesClimate, riskKeys, riskLevel, risks } from './climate'
 import {
   county,
@@ -124,7 +125,7 @@ export default function Detail({
         <strong>Gem score</strong>
         <div>
           {score >= 0 ? (
-            <b>{grade(score)}</b>
+            <Grade score={score} />
           ) : (
             <strong>
               {hex.result.total ? 'Ruled out' : 'Not scored'}

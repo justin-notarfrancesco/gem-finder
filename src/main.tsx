@@ -38,7 +38,7 @@ import {
 } from './choices'
 import ClimateFilter from './ClimateFilter'
 import { climateMask } from './climate'
-import { count } from './controls'
+import { count, Grade } from './controls'
 import {
   county,
   label,
@@ -69,7 +69,6 @@ import { read, useSaved, write } from './storage'
 import {
   airportMask,
   calculate,
-  grade,
   hide,
   layerGroups,
   names,
@@ -559,7 +558,7 @@ function App({ g }: { g: Grid }) {
                       <small className="apart">{apartText(apart[k])}</small>
                     )}
                   </span>
-                  <b>{grade(result.scores[p.i])}</b>
+                  <Grade score={result.scores[p.i]} />
                   <ChevronRight size={15} />
                 </button>
               </li>

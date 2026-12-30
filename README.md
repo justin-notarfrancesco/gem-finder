@@ -62,7 +62,7 @@ Open the URL printed by Vite. Serve the build output over HTTP at the site root.
 ## Brand
 
 - **Mark:** a gem cut to a hexagon, the shape of the map cells. `public/gem.svg` is the only source, and `public/icon-180.png` is exported from it.
-- **Color:** green is for controls and place signs. Pink is reserved for the Gem score and its map ramp. Interface colors are the tokens at the top of `src/styles.css`, the ramp is `palette` in `src/score.ts`, and the basemap is in `src/cartography.ts`.
+- **Color:** green is for controls and place signs. Pink is reserved for the Gem score and its map ramp, and gold for an S grade. Interface colors are the tokens at the top of `src/styles.css`, the ramp is `palette` in `src/score.ts`, and the basemap is in `src/cartography.ts`.
 - **Type:** Overpass, descended from US highway sign lettering, sets headings, place names and scores. DM Sans sets everything else.
 
 ## Data and method

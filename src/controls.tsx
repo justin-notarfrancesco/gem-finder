@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Check, ChevronDown, type LucideIcon } from 'lucide-react'
 import type { Impact } from './impact'
+import { grade } from './score'
 
 // The panel uses one control per kind of question: Segments pick one option,
 // Chips pick any number, and Slider sets an amount.
@@ -163,4 +164,11 @@ export function FilterCard({
       </div>
     </details>
   )
+}
+
+// A Gem score's letter, centered in a box of one size so grades line up. S is
+// a gold tile.
+export function Grade({ score }: { score: number }) {
+  const letter = grade(score)
+  return <b className={letter === 'S' ? 'grade gold' : 'grade'}>{letter}</b>
 }

@@ -21,7 +21,8 @@ import { extent, roadsUrl, roadsZoom, style, textOverlay } from './cartography'
 import { basemap, label, locateCell, type Grid } from './data'
 import { hexLayer } from './hexLayer'
 import type { outlines } from './outlines'
-import { grade, palette, rampAlpha, type Result } from './score'
+import { Grade } from './controls'
+import { palette, rampAlpha, type Result } from './score'
 import { stateNames, uncovered } from './StateFilter'
 
 // A negative index returns the map to the whole region.
@@ -555,7 +556,7 @@ export default function MapView({
         >
           <b>{label(g, hover.i)}</b>
           {result.scores[hover.i] >= 0 ? (
-            <span>{grade(result.scores[hover.i])}</span>
+            <Grade score={result.scores[hover.i]} />
           ) : (
             <span className="ruled-out">Ruled out</span>
           )}
@@ -581,7 +582,9 @@ export default function MapView({
         />
         <div className="row ticks">
           {[...'FDCBAS'].map((v) => (
-            <span key={v}>{v}</span>
+            <span key={v}>
+              {v === 'S' ? <b className="gold">{v}</b> : v}
+            </span>
           ))}
         </div>
         <div className="row meaning">
