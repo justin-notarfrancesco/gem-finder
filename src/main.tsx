@@ -511,7 +511,7 @@ function App({ g }: { g: Grid }) {
             </p>
           )}
           <ol>
-            {places.map(({ i, areas, nearby }, k) => (
+            {places.map(({ i, nearby }, k) => (
               <li key={i}>
                 <button
                   onClick={() => choose(i, true)}
@@ -521,16 +521,12 @@ function App({ g }: { g: Grid }) {
                   <span className="place">
                     <strong>{label(g, i)}</strong>
                     <small>
-                      {g.city[i] === 0xffff
-                        ? 'Outside Census places'
-                        : county(g, i)}
-                      {areas > 1 && ` · ${count(areas)} areas`}
+                      {nearby.length
+                        ? `With ${nearbyNames(g, places[k])}`
+                        : g.city[i] === 0xffff
+                          ? 'Outside Census places'
+                          : county(g, i)}
                     </small>
-                    {nearby.length > 0 && (
-                      <small className="with">
-                        With {nearbyNames(g, places[k])}
-                      </small>
-                    )}
                   </span>
                   <b>{result.scores[i].toFixed(1)}</b>
                   <ChevronRight size={15} />

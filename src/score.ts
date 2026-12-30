@@ -189,9 +189,9 @@ function rank(scores: Float32Array, total: number): Result {
   }
   return { scores, top, count, total }
 }
-// The best hex among neighboring towns, how many of their hexes match, and the
-// best hex in each of the other towns. Hexes near a town count with it.
-export type Place = { i: number; areas: number; nearby: number[] }
+// The best hex among neighboring towns and the best hex in each of the other
+// towns. Hexes near a town count with it.
+export type Place = { i: number; nearby: number[] }
 export const placeKey = (city: number, county: number) =>
   city === 0xffff ? 0x10000 + county : city & 0x7fff
 // Towns whose best hexes are this close share one entry, so one popular area
@@ -212,23 +212,19 @@ export function topPlaces(
   xy: ArrayLike<number>,
   limit = 25,
 ): Place[] {
-  const best = new Map<number, { i: number; areas: number }>()
+  const best = new Map<number, number>()
   for (let i = 0; i < scores.length; i++) {
     if (scores[i] < 0) continue
     const key = placeKey(city[i], county[i])
-    const place = best.get(key)
-    if (!place) best.set(key, { i, areas: 1 })
-    else {
-      place.areas++
-      if (scores[i] > scores[place.i]) place.i = i
-    }
+    const top = best.get(key)
+    if (top === undefined || scores[i] > scores[top]) best.set(key, i)
   }
   const groups: Place[] = []
   const towns = [...best.values()].sort(
-    (a, b) => scores[b.i] - scores[a.i] || a.i - b.i,
+    (a, b) => scores[b] - scores[a] || a - b,
   )
   // Each town joins the closest higher-scoring entry in reach or starts its own.
-  for (const { i, areas } of towns) {
+  for (const i of towns) {
     let closest: Place | undefined,
       reach = groupMiles
     for (const group of groups) {
@@ -238,10 +234,8 @@ export function topPlaces(
         reach = away
       }
     }
-    if (closest) {
-      closest.areas += areas
-      closest.nearby.push(i)
-    } else if (groups.length < limit) groups.push({ i, areas, nearby: [] })
+    if (closest) closest.nearby.push(i)
+    else if (groups.length < limit) groups.push({ i, nearby: [] })
   }
   return groups
 }

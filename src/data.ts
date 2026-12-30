@@ -54,7 +54,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-5', init)
+  const r = await fetch('/data/' + name + '?v=towns-6', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -337,14 +337,13 @@ export function label(g: Grid, i: number) {
 }
 // The other towns in a Top 25 entry, best first. The state is only worth
 // repeating when it changes.
-export function nearbyNames(g: Grid, { i, nearby }: Place, most = 3) {
+export function nearbyNames(g: Grid, { i, nearby }: Place) {
   const state = g.counties[g.county[i]][1]
-  const names = nearby.slice(0, most).map((j) => {
+  const names = nearby.map((j) => {
     const code = g.city[j]
     const [name, st] =
       code === 0xffff ? g.counties[g.county[j]] : g.cities[code & 0x7fff]
     return st === state ? name : `${name}, ${st}`
   })
-  const more = nearby.length - names.length
-  return names.join(', ') + (more ? ` and ${more} more` : '')
+  return names.join(', ')
 }

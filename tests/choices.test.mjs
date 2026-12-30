@@ -128,10 +128,10 @@ test('each town is listed once, with its best hex', () => {
       [0, 1, 2, 3, 4, 5].flatMap((lng) => [lng, 0]),
     ),
     [
-      { i: 4, areas: 1, nearby: [] },
-      { i: 1, areas: 2, nearby: [] },
-      { i: 3, areas: 1, nearby: [] },
-      { i: 5, areas: 1, nearby: [] },
+      { i: 4, nearby: [] },
+      { i: 1, nearby: [] },
+      { i: 3, nearby: [] },
+      { i: 5, nearby: [] },
     ],
   )
 })
@@ -148,11 +148,11 @@ test('towns within five miles share an entry, even once the list is full', () =>
   // The third is out of the first's reach, though the second is close to both.
   // The fourth joins the third.
   assert.deepEqual(places(), [
-    { i: 0, areas: 2, nearby: [1] },
-    { i: 2, areas: 2, nearby: [3] },
-    { i: 4, areas: 2, nearby: [] },
+    { i: 0, nearby: [1] },
+    { i: 2, nearby: [3] },
+    { i: 4, nearby: [] },
   ])
-  assert.deepEqual(places(1), [{ i: 0, areas: 2, nearby: [1] }])
+  assert.deepEqual(places(1), [{ i: 0, nearby: [1] }])
 })
 test('a preference that matters most counts double', () => {
   const prefs = defaults().map((p, j) => ({ ...p, on: j < 2 }))
