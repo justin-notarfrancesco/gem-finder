@@ -14,6 +14,7 @@ from terrain import terrain
 from walkability import walkability
 from towns import towns
 from climate import climate
+from trails import trails
 from acceptance import test
 
 if __name__ == "__main__":
@@ -33,6 +34,7 @@ if __name__ == "__main__":
     walkability()
     towns()
     climate()
+    trails()
     export()
     if not test():
         raise SystemExit("Review the geographic acceptance report before publishing.")

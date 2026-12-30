@@ -1,6 +1,7 @@
 import {
   airportDefaults,
   defaults,
+  hikingLayer,
   livelyLayer,
   terrainLayer,
   type Preference,
@@ -35,14 +36,14 @@ export const presets: {
   {
     key: 'town',
     title: 'Small-town gem',
-    note: 'Quiet, hilly places a short drive from a lively, independent downtown.',
+    note: 'Quiet, hilly places near trails, a short drive from a lively, independent downtown.',
     settings: () => ({
       prefs: defaults().map((p, j) => ({
         ...p,
-        on: [livelyLayer, terrainLayer].includes(j),
+        on: [livelyLayer, terrainLayer, hikingLayer].includes(j),
         required: j === livelyLayer,
       })),
-      airport: { enabled: true, miles: 75 },
+      airport: { enabled: true, miles: 120 },
       quiet: { ...quietDefaults(), enabled: true },
     }),
   },

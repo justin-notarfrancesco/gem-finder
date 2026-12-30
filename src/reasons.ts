@@ -2,6 +2,7 @@ import {
   belowMinimum,
   distanceLayers,
   layerCount,
+  hikingLayer,
   livelyLayer,
   names,
   displayOrder,
@@ -65,6 +66,8 @@ function needMiss(
     return `None within ${townMiles} mi, and you need one.`
   if (j === walkabilityLayer)
     return `Scores ${walkPoints(value).toFixed(1)} out of 100. You need at least ${walkCutoff(p)}.`
+  if (j === hikingLayer)
+    return 'Fewer trails and less public land nearby than half of the region. You need the better half.'
   if (j === terrainLayer)
     return 'Flatter than half of the region. You need the hillier half.'
   return `${raw || 'None'} within 5 mi. You need at least ${cutoff}.`

@@ -8,7 +8,8 @@
     "coffee",
     "terrain",
     "walkability",
-    "livelyTown"
+    "livelyTown",
+    "hiking"
   ],
   "walkability": {
     "source": "EPA National Walkability Index 2021",
@@ -54,6 +55,7 @@
     0,
     0,
     463,
+    0,
     0
   ],
   "zeroCounts": [
@@ -114,8 +116,15 @@
       0.0,
       0.0,
       0.0,
-      21.343,
-      98.264
+      21.243,
+      98.088
+    ],
+    [
+      0.0,
+      25.0,
+      50.0,
+      75.0,
+      100.0
     ]
   ],
   "directoryCheck": {

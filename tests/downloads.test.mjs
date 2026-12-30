@@ -185,6 +185,7 @@ test('details files hold the source measurements for each of their hexes', () =>
     [new Uint16Array(source('airports.bin'), 0, n), Uint16Array, 1],
     [new Uint8Array(source('airports.bin'), 2 * n, n), Uint8Array, 1],
     [new Uint8Array(source('climate.bin')), Uint8Array, 3],
+    [new Uint16Array(source('trails.bin')), Uint16Array, 2],
   ]
   for (let start = 0; start < n; start += g.chunk) {
     const buffer = unzip('public/data', `details/${start / g.chunk}.bin`)
@@ -214,6 +215,7 @@ test('only the choices in use are downloaded', () => {
     'density',
     'layer-5',
     'layer-7',
+    'layer-8',
   ])
   const prefs = defaults()
   prefs[0].required = true

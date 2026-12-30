@@ -2,7 +2,7 @@ import { Plane } from 'lucide-react'
 import { FilterCard, Slider } from './controls'
 import type { airportDefaults } from './score'
 
-const farthest = 100
+const farthest = 150
 type Radius = ReturnType<typeof airportDefaults>
 
 export default function AirportFilter({

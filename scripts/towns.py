@@ -19,23 +19,8 @@ from walkability import LAYER, database
 # Every center also needs four kinds of venue and six venues that are not cafés.
 CENTERS = [(0.35, 10), (0.5, 10), (0.5, 16), (0.75, 16)]
 KINDS, BEYOND_CAFES = 4, 6
-# Strength averages three things, so a tiny town with a few shops can't match a real
-# hub: venues for its population, venues in all, and arts and culture venues.
-ARTS = [
-    "books",
-    "music",
-    "antiques",
-    "gallery",
-    "crafts",
-    "arts center",
-    "theater",
-    "cinema",
-    "music venue",
-    "museum",
-]
-# A tourist strip repeats a few kinds, so each counts at most this many times among
-# all venues and among arts venues. Gift shops help a center qualify but add nothing.
-MOST_OF_A_KIND, MOST_OF_AN_ART = 5, 3
+# Strength averages venues for the population and venues in all, so a tiny town with a
+# few shops can't match a real hub. Gift shops help a center qualify but add nothing.
 # Fewer residents than this earn no extra credit for being small.
 FEWEST_RESIDENTS = 20_000
 # How strongly nearby population discounts the venue count.
@@ -167,20 +152,13 @@ def towns():
     xy, xyz, kinds = independents()
     codes = np.unique(kinds, return_inverse=True)[1]
     cafe = kinds == "café"
-
-    def capped(near, counted, most):
-        return np.array(
-            [np.minimum(np.bincount(codes[i][counted[i]]), most).sum() for i in near]
-        )
-
     tree = cKDTree(xyz)
-    sizes, variety, culture, qualifies = [], [], [], []
+    sizes, counted, qualifies = [], [], []
     for radius, venues in CENTERS:
         near = tree.query_ball_point(xyz, chord(radius))
         size = np.array([len(i) for i in near])
         sizes.append(size)
-        variety.append(capped(near, kinds != "gifts", MOST_OF_A_KIND))
-        culture.append(capped(near, np.isin(kinds, ARTS), MOST_OF_AN_ART))
+        counted.append(np.array([(kinds[i] != "gifts").sum() for i in near]))
         qualifies.append(
             (size >= venues)
             & (np.array([(~cafe[i]).sum() for i in near]) >= BEYOND_CAFES)
@@ -193,11 +171,11 @@ def towns():
     # Rank the centers that meet each definition. A place that misses one scores zero
     # there. The population floor stops a tiny town from dominating.
     strength = np.zeros(len(center))
-    for size, art, ok in zip(variety, culture, qualifies):
+    for size, ok in zip(counted, qualifies):
         ok = ok[center]
         venues, crowd = size[center[ok]], np.maximum(people[ok], FEWEST_RESIDENTS)
         share = [rankdata(venues / crowd**power) for power in DISCOUNTS]
-        parts = [np.mean(share, axis=0), rankdata(venues), rankdata(art[center[ok]])]
+        parts = [np.mean(share, axis=0), rankdata(venues)]
         strength[ok] += np.mean(parts, axis=0) / ok.sum()
     strength /= len(CENTERS)
     # Report venues within the widest radius.

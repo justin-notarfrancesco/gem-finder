@@ -66,6 +66,7 @@ const towns = u16(unzip('small-towns.bin'))
 const airports = unzip('airports.bin')
 const airportTenths = new Uint16Array(airports, 0, n)
 const nearestAirport = new Uint8Array(airports, 2 * n, n)
+const trails = u16(unzip('trails.bin'))
 const climateBytes = unzip('climate.bin')
 const climate = [0, 1, 2].map((j) => new Uint8Array(climateBytes, j * n, n))
 
@@ -188,6 +189,7 @@ for (let start = 0; start < n; start += chunk) {
         ...part(towns),
         ...part([airportTenths, nearestAirport]),
         ...part(climate),
+        ...part(trails),
       ].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)),
     ),
   )

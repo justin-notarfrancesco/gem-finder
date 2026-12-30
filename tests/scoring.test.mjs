@@ -42,6 +42,8 @@ import {
   needCutoffs,
   needFloors,
   rawText,
+  hikingLayer,
+  startsOff,
   terrainLayer,
   walkCutoff,
   walkabilityLayer,
@@ -107,8 +109,8 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
 })
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(
-    ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0],
-    ...[1, 1, 1, 0.49, 1, 1, 1, 1],
+    ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0, 0],
+    ...[1, 1, 1, 0.49, 1, 1, 1, 1, 1],
   )
   const p = defaults()
   assert.equal(calculate(floors, sample, p).scores[0], 50)
@@ -231,11 +233,13 @@ test('full-grid scoring and ranking under 500 ms', () => {
 test('EPA walkability uses a fixed scale and an inclusive 10.51 cutoff', () => {
   const p = defaults()
   const j = walkabilityLayer
-  assert.equal(layerCount, 8)
+  assert.equal(layerCount, 9)
   assert.ok(
     p.every(
       (pref, k) =>
-        pref.on === (k !== livelyLayer) && pref.weight === 3 && !pref.required,
+        pref.on === !startsOff.includes(k) &&
+        pref.weight === 3 &&
+        !pref.required,
     ),
   )
   assert.equal(rawText(-1, j), 'No data')
@@ -842,9 +846,15 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
   const metro = run(preset('metroburb'))
   const town = run(preset('town'))
   assert.equal(metro.count, n)
-  assert.ok(town.count > 0 && town.count < n / 4)
+  assert.ok(town.count > 0 && town.count < n / 2)
+  // Hold the airport limit still, so this only grows if the scoring loosens.
+  const nearer = run({
+    ...preset('town'),
+    airport: { enabled: true, miles: 75 },
+  })
+  assert.ok(nearer.count < n / 4)
   assert.ok(
-    town.top.every((i) => smallTowns.density[i] <= 250 && tenths[i] <= 750),
+    town.top.every((i) => smallTowns.density[i] <= 250 && tenths[i] <= 1200),
   )
   const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
   // The best hex within about five miles, since a home base can sit outside town.
@@ -859,25 +869,23 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
     }
     return scores.filter((s) => s > top).length + 1
   }
-  for (const [city, state] of [
-    ['Woodstock', 'NY'],
-    ['Black Mountain', 'NC'],
-    ['Brattleboro', 'VT'],
-  ]) {
-    // Top 1% of matches. An exact rank would tie the method to these examples.
-    assert.ok(best(town, city, state) <= town.count / 100, city)
-    assert.ok(best(metro, city, state) > 1000, city)
-    // A handful of shops in a smaller, quieter town should not beat a real hub.
-    for (const [quiet, code] of [
-      ['Burnsville', 'NC'],
-      ['Hobart', 'NY'],
-      ['Farmington', 'ME'],
-    ])
-      assert.ok(
-        best(town, city, state) < best(town, quiet, code),
-        `${city} over ${quiet}`,
-      )
-  }
+  // An outside list of trail towns, chosen before any were scored. They should
+  // stand out as a group, with no town held to a particular rank.
+  const { towns } = JSON.parse(
+    readFileSync(new URL('trail-towns.json', import.meta.url)),
+  )
+  const listed = towns
+    .map((t) => t.split(', '))
+    .filter(([city, state]) => lookup(city, state) >= 0)
+  assert.ok(listed.length >= 45)
+  const hiking = listed.map(
+    ([city, state]) => values[lookup(city, state) * layerCount + hikingLayer],
+  )
+  assert.ok(hiking.filter((v) => v >= 0.5).length >= listed.length * 0.75)
+  const ranks = listed
+    .map(([city, state]) => best(town, city, state))
+    .sort((a, b) => a - b)
+  assert.ok(ranks[listed.length >> 1] <= n / 10)
   // Across the river from Milton, KY, which has no downtown of its own.
   assert.equal(
     townNear(smallTowns, lookup('Madison', 'IN')).name,

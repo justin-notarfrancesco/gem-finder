@@ -46,7 +46,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=split-1', init)
+  const r = await fetch('/data/' + name + '?v=hiking-1', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -222,6 +222,8 @@ export type Details = {
   water: WaterData
   smallTowns: SmallTowns
   climate: Climate
+  trailMiles: Uint16Array
+  publicLand: Uint16Array
 }
 const loadNames = once((name: string) => get(name).then((r) => r.json()))
 function layers(buffer: ArrayBuffer, n: number) {
@@ -251,6 +253,8 @@ const loadDetails = once(async (file: number): Promise<Details> => {
     airportTenths: new Uint16Array(take(2)),
     nearestAirport: new Uint8Array(take(1)),
     climate: decodeClimate(take(3), n),
+    trailMiles: new Uint16Array(take(2)),
+    publicLand: new Uint16Array(take(2)),
   }
   if (at !== buffer.byteLength) throw Error('Details mismatch')
   return details

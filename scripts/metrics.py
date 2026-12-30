@@ -19,6 +19,7 @@ LAYERS = [
     "terrain",
     "walkability",
     "livelyTown",
+    "hiking",
 ]
 # The first layers measure distance to the nearest location. The next two count
 # venues within five miles.
@@ -268,12 +269,15 @@ def export(terrain=None):
     town = np.load(CACHE / "towns.npz")
     if not np.array_equal(town["ids"], data["ids"]):
         raise ValueError("Small towns do not match the current grid")
+    hiking = np.load(CACHE / "trails.npz")
+    if not np.array_equal(hiking["ids"], data["ids"]):
+        raise ValueError("Hiking access does not match the current grid")
     regional = np.vstack([data["raw"], np.nan_to_num(terrain["std"], nan=-1.0)])
-    raw = np.vstack([regional, walk["raw"], town["raw"]])
+    raw = np.vstack([regional, walk["raw"], town["raw"], hiking["raw"]])
     # Preserve EPA's fixed scale across regions. Missing values (-1) score zero.
     walk_score = np.maximum(0, (walk["raw"] - 1) / 19)
     ranks = [rank(x, j < DISTANCE) for j, x in enumerate(regional)]
-    scores = np.vstack([*ranks, walk_score, town["raw"] / 100])
+    scores = np.vstack([*ranks, walk_score, town["raw"] / 100, hiking["raw"] / 100])
     counts = slice(DISTANCE, AMENITIES)
     scores[counts][raw[counts] == 0] = 0
     assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0

@@ -1,7 +1,7 @@
 import { activePreset, presets, type PresetKey } from './presets.ts'
 import {
   layerCount,
-  livelyLayer,
+  startsOff,
   type airportDefaults,
   type Preference,
 } from './score.ts'
@@ -53,7 +53,7 @@ export function plan(s: Settings): Plan {
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
   const preset = activePreset({ prefs, airport, quiet })?.key
   const scored = prefs.every(
-    (p, j) => !p.required && p.on === (j !== livelyLayer),
+    (p, j) => !p.required && p.on === !startsOff.includes(j),
   )
   if (preset && !files.length && !s.excluded.size)
     return {

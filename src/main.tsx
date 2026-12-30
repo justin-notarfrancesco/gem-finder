@@ -7,6 +7,7 @@ import {
   Trees,
   CloudLightning,
   Footprints,
+  Signpost,
   SlidersHorizontal,
   Trophy,
   RotateCcw,
@@ -292,6 +293,16 @@ function Facts({
           </p>
         )}
       </div>
+      <div className="walk-score proximity-detail">
+        <div className="row">
+          <span>
+            <Signpost size={16} />
+            Trails within 10 miles
+          </span>
+          <strong>{d.trailMiles[row].toLocaleString('en-US')} mi</strong>
+        </div>
+        <p>{d.publicLand[row]}% of the land around is open public land</p>
+      </div>
       <div
         className={
           'row walk-score proximity-detail' + (missesQuiet ? ' miss' : '')
@@ -459,18 +470,28 @@ function About({ g, close }: { g: Grid; close: () => void }) {
           A lively small town has a cluster of independent cafés, bookstores,
           galleries, museums, theaters, music and gift shops, markets, makers
           and similar spots, and no more than 100,000 people within seven miles.
-          Its strength averages three things: how many of these spots it has for
-          its population, how many in all, and how many are arts and culture
-          spots of different kinds. That keeps tiny towns with a few shops below
-          real hubs. The score fades to zero {townMiles} miles away. Details
-          name the town that gives a hex its best score, which may not be the
-          nearest. Mapping is uneven, so some lively towns are missing, and gaps
-          of a point or so mean little.
+          Its strength averages two things: how many of these spots it has for
+          its population and how many in all. That keeps tiny towns with a few
+          shops below real hubs. The score fades to zero {townMiles} miles away.
+          Details name the town that gives a hex its best score, which may not
+          be the nearest. Mapping is uneven, so some lively towns are missing,
+          and gaps of a point or so mean little.
         </p>
         <p>
           Quiet surroundings limits residents per square mile, averaged from the
           Census block groups overlapping each hex. The counts come from the
           EPA’s 2021 data and predate recent growth.
+        </p>
+        <h3>Hiking access</h3>
+        <p>
+          Hiking access averages how a place ranks for miles of unpaved trail
+          and for its share of open public land, each within 5 and 10 miles.
+          Trails come from OpenStreetMap, where volunteers map some areas more
+          fully than others. Public land comes from the{' '}
+          <a href="https://www.usgs.gov/programs/gap-analysis-project/science/pad-us-data-overview">
+            USGS Protected Areas Database
+          </a>
+          . The score can’t tell how scenic, steep or crowded a trail is.
         </p>
         <h3>Climate risks</h3>
         <p>

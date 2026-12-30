@@ -13,6 +13,7 @@ export const names = [
   'Hilly terrain',
   'Walkability',
   'Lively small town',
+  'Hiking access',
 ]
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
@@ -22,11 +23,14 @@ export const needMiles = [10, 10, 25]
 export const terrainLayer = 5
 export const walkabilityLayer = 6
 export const livelyLayer = 7
+export const hikingLayer = 8
+// Layers the starting preferences leave off, because they suit a different search.
+export const startsOff = [livelyLayer, hikingLayer]
 // The lively score fades to zero this many miles from a town.
 export const townMiles = 15
 // The panel lists layers in these groups. The data keeps its own order.
 export const layerGroups = [
-  { title: 'Neighborhood', layers: [7, 6, 4, 3, 5] },
+  { title: 'Neighborhood', layers: [7, 8, 5, 6, 4, 3] },
   { title: 'Shopping and fitness', layers: [1, 0, 2] },
 ]
 export const displayOrder = layerGroups.flatMap((group) => group.layers)
@@ -80,9 +84,12 @@ export function needCutoffs(raw: Float32Array, values: Float32Array) {
   })
 }
 // Every active preference counts equally, so the panel never changes weight.
-// The small town layer suits a different search, so it starts off.
 export const defaults = (): Preference[] =>
-  names.map((_, j) => ({ on: j !== livelyLayer, weight: 3, required: false }))
+  names.map((_, j) => ({
+    on: !startsOff.includes(j),
+    weight: 3,
+    required: false,
+  }))
 export type Result = {
   scores: Float32Array
   top: number[]
@@ -195,7 +202,8 @@ export function rawText(value: number, j: number) {
   if (value < 0) return j < distanceLayers ? '>100 mi' : 'No data'
   if (j < distanceLayers) return value.toFixed(1) + ' mi'
   if (j === terrainLayer) return value.toFixed(1) + ' m'
-  if (j === livelyLayer) return value > 0 ? value.toFixed(1) + '/100' : 'None'
+  if (j === livelyLayer || j === hikingLayer)
+    return value > 0 ? value.toFixed(1) + '/100' : 'None'
   if (j === walkabilityLayer) {
     if (value < epaMinimum && Number(value.toFixed(2)) >= epaMinimum)
       return '<' + epaMinimum + '/20'
