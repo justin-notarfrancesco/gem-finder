@@ -9,6 +9,7 @@ import { buildGeometry, cellHex, cellNumber, origin } from '../src/geometry.ts'
 import { plan } from '../src/plan.ts'
 import { presets } from '../src/presets.ts'
 import {
+  aroundMiles,
   airportDefaults,
   calculate,
   defaults,
@@ -43,7 +44,7 @@ const g = JSON.parse(read('public/data', 'grid.json'))
 const { count: n, vertices, scale } = JSON.parse(read('data', 'grid.json'))
 const grid = source('grid.bin')
 const [cells, city, county, opening] = packed('core')
-const [centerColumn, hillColumn, ownColumn, people, openingTowns] =
+const [centerColumn, hillColumn, ownColumn, openingTowns] =
   packed('centers')
 const centers = Int32Array.from(centerColumn, (v) => v - 1)
 const hills = Float64Array.from(hillColumn, (v) => v / 10000)
@@ -124,7 +125,7 @@ test('computed centers and corners match the published H3 geometry', () => {
 })
 test('ready-made presets show the same scores, order and count as scoring them', () => {
   const tenths = new Uint16Array(source('airports.bin'), 0, n)
-  const density = u16(source('small-towns.bin'), 2)
+  const [density] = packed('density')
   const areas = JSON.parse(new TextDecoder().decode(source('urban.bin')))
   const xy = new Float32Array(grid, 8 * n, 2 * n)
   presets.forEach(({ key, settings }, k) => {
@@ -164,18 +165,8 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
-    const towns = { xy, centers, hills, centerHills, people, downtowns: g.downtowns }
-    const byTown = townScores(
-      calculate(
-        g.floors,
-        values,
-        prefs,
-        airportMask(tenths, airport, exclusions(areas, urban)),
-      ).scores,
-      prefs,
-      towns,
-      quiet.enabled ? quiet.people : undefined,
-    )
+    const towns = { xy, centers, hills, centerHills, downtowns: g.downtowns }
+    const byTown = townScores(scores, prefs, towns)
     const places = topPlaces(byTown, prefs, towns)
     assert.deepEqual(g.presets[k], {
       key,
@@ -196,6 +187,8 @@ test('ready-made presets show the same scores, order and count as scoring them',
       const score = shown[i] ? (shown[i] - 1) / 10 : -1
       if (score.toFixed(1) !== scores[i].toFixed(1)) assert.fail(`${key} ${i}`)
     }
+    // A town on the list is never gray on the map.
+    for (const p of places) assert.ok(shown[p.i], `${key} ${p.town}`)
     byTown.forEach((exact, t) => {
       const score = townsShown[t] ? (townsShown[t] - 1) / 10 : -1
       if (score.toFixed(1) !== exact.toFixed(1)) assert.fail(`${key} town ${t}`)
@@ -248,7 +241,23 @@ test('deferred filter files match their sources', () => {
     same(packed('shore-' + name)[0], u16(water, 2 * j), 'shore ' + name),
   )
   same(packed('airport')[0], u16(source('airports.bin'), 0), 'airport')
-  same(packed('density')[0], u16(source('small-towns.bin'), 2), 'density')
+  // Density is averaged over the hexes within three miles, and rounded up.
+  const [density] = packed('density')
+  const single = u16(source('small-towns.bin'), 2)
+  const xy = new Float32Array(grid, 8 * n, 2 * n)
+  for (let i = 0; i < n; i += 40009) {
+    let sum = 0,
+      count = 0
+    for (let j = 0; j < n; j++) {
+      if (single[j] === 0xffff || Math.abs(xy[2 * j + 1] - xy[2 * i + 1]) > 0.05)
+        continue
+      const away = milesApart(xy[2 * i], xy[2 * i + 1], xy[2 * j], xy[2 * j + 1])
+      if (away > aroundMiles) continue
+      sum += single[j]
+      count++
+    }
+    assert.equal(density[i], count ? Math.ceil(sum / count) : 0xffff)
+  }
   packed('towns').forEach((column, j) =>
     same(column, u16(source('small-towns.bin'), j), 'towns ' + j),
   )
@@ -271,11 +280,13 @@ test('deferred filter files match their sources', () => {
   assert.equal(at, hexes.length)
 })
 test('details files hold the source measurements for each of their hexes', () => {
+  const towns = new Uint16Array(source('small-towns.bin'))
+  towns.set(packed('density')[0], 2 * n)
   const sources = [
     [raw, Float32Array, layerCount],
     [metrics, Float32Array, layerCount],
     [new Uint16Array(source('water.bin')), Uint16Array, 12],
-    [new Uint16Array(source('small-towns.bin')), Uint16Array, 3],
+    [towns, Uint16Array, 3],
     [new Uint16Array(source('airports.bin'), 0, n), Uint16Array, 1],
     [new Uint8Array(source('airports.bin'), 2 * n, n), Uint8Array, 1],
     [new Uint8Array(source('climate.bin')), Uint8Array, 3],

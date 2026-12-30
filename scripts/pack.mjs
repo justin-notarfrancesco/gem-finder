@@ -13,7 +13,6 @@ import {
   calculate,
   defaults,
   groupMiles,
-  hide,
   layerCount,
   milesApart,
   needCutoffs,
@@ -136,16 +135,19 @@ for (const [name, state, i] of spots) {
 
 // Terrain in ten-thousandths, which is finer than any score shows.
 const terrainAt = (i) => values[i * layerCount + terrainLayer]
-const steps = (v = 0) => Math.round(v * 10000)
-const around = averagesAround(xy, centers, [
-  terrainAt,
-  (i) => (towns[2][i] === none ? undefined : towns[2][i]),
+const steps = (v) => Math.round(v * 10000)
+const [hillsAround, peopleAround] = averagesAround(xy, [
+  Float64Array.from(ids, (_, i) => terrainAt(i)),
+  Float64Array.from(towns[2], (v) => (v === none ? NaN : v)),
 ])
+// The map, the list and the details all use the density around a hex, so they
+// always agree on what is quiet. Rounded up, so a limit is never passed.
+towns[2] = Uint16Array.from(peopleAround, (v) =>
+  Number.isNaN(v) ? none : Math.ceil(v),
+)
 const townColumns = [
-  around.map(([hills]) => steps(hills)),
+  centers.map((i) => (i < 0 ? 0 : steps(hillsAround[i]))),
   centers.map((i) => (i < 0 ? 0 : steps(terrainAt(i)))),
-  // Without any population data, a town can't be shown to be quiet.
-  around.map(([, people]) => (people === undefined ? none : Math.ceil(people))),
 ]
 const townData = {
   xy,
@@ -153,7 +155,6 @@ const townData = {
   downtowns,
   hills: townColumns[0].map((v) => v / 10000),
   centerHills: townColumns[1].map((v) => v / 10000),
-  people: townColumns[2],
 }
 
 // The opening view: hexes, place names and the finished map for the first preset.
@@ -162,19 +163,13 @@ const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
 const results = presets.map(({ key, settings }) => {
   const { prefs, airport, quiet, urban: avoid } = settings()
   const cities = avoid && exclusions(urban, avoid)
-  const { scores, total } = calculate(
-    floors,
-    values,
-    prefs,
+  const mask = quietMask(
+    towns[2],
+    quiet,
     airportMask(airportTenths, airport, cities),
   )
-  const result = hide(scores, total, quietMask(towns[2], quiet))
-  const byTown = townScores(
-    scores,
-    prefs,
-    townData,
-    quiet.enabled ? quiet.people : undefined,
-  )
+  const result = calculate(floors, values, prefs, mask)
+  const byTown = townScores(result.scores, prefs, townData)
   const places = topPlaces(byTown, prefs, townData)
   return {
     key,

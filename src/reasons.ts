@@ -1,4 +1,5 @@
 import {
+  aroundMiles,
   belowMinimum,
   distanceLayers,
   layerCount,
@@ -111,7 +112,7 @@ export function reasons(d: Data, f: Filters, i: number): Reason[] {
       'Quiet surroundings',
       density === undefined
         ? 'No population data here, so it can’t be shown to be quiet.'
-        : `${density.toLocaleString('en-US')} people per square mile. Your limit is ${f.quiet.people.toLocaleString('en-US')}.`,
+        : `${density.toLocaleString('en-US')} people per square mile within ${aroundMiles} miles. Your limit is ${f.quiet.people.toLocaleString('en-US')}.`,
     )
   for (const key of missesClimate(d.climate, f.climate, i)) {
     const level = riskLevel(d.climate, key, i)

@@ -1,6 +1,7 @@
 import { Trees } from 'lucide-react'
 import type { Impact } from './impact'
 import { FilterCard, Slider } from './controls'
+import { aroundMiles } from './score'
 import type { QuietSettings } from './towns'
 
 const most = 1000
@@ -42,7 +43,9 @@ export default function QuietFilter({
           )
         }
       />
-      <p>250 still allows homes near a village.</p>
+      <p>
+        Averaged within {aroundMiles} miles. 250 still allows homes near a village.
+      </p>
     </FilterCard>
   )
 }

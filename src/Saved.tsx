@@ -15,7 +15,7 @@ import {
   type Preference,
   type Result,
 } from './score'
-import { none } from './towns'
+import { densityAt } from './towns'
 import { closestShore, waterDefaults } from './water'
 
 const most = 4
@@ -163,10 +163,8 @@ function Compare({
     ],
     [
       'People per sq mi',
-      (_d, _row, town) =>
-        g.people[town] === none
-          ? 'No data'
-          : g.people[town].toLocaleString('en-US'),
+      (d, row) =>
+        densityAt(d.smallTowns, row)?.toLocaleString('en-US') ?? 'No data',
     ],
     ...riskKeys.map((key): (typeof rows)[number] => [
       risks[key].title,

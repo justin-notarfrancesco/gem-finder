@@ -216,14 +216,13 @@ export type Towns = {
   // Terrain credit around each town, and at its center alone.
   hills: ArrayLike<number>
   centerHills: ArrayLike<number>
-  // Residents per square mile around each town, rounded up.
-  people: ArrayLike<number>
   // The towns with lively small downtowns.
   downtowns: number[]
 }
 // Towns this close share one entry, so one popular area can't fill the list
 // under several names.
 export const groupMiles = 5
+export const earthMiles = 3958.8
 // Flat-earth distance, which is accurate at the few miles that matter here.
 export function milesApart(
   lng: number,
@@ -233,27 +232,23 @@ export function milesApart(
 ) {
   const radians = Math.PI / 180
   const x = (lng - otherLng) * Math.cos(((lat + otherLat) / 2) * radians)
-  return Math.hypot(x, lat - otherLat) * radians * 3958.8
+  return Math.hypot(x, lat - otherLat) * radians * earthMiles
 }
-// A town's hills and density are averaged this many miles around it. See
+// Hills around towns and density anywhere are averaged this many miles out. See
 // scripts/around.mjs.
 export const aroundMiles = 3
 // Every town's score at its center, or -1 where that is ruled out.
 export function townScores(
-  // Any density limit has to be left out of these, since towns are held to it by
-  // their surroundings instead.
   scores: Float32Array,
   prefs: Preference[],
-  { centers, hills, centerHills, people }: Towns,
-  // The most people per square mile, if there is a limit.
-  most = Infinity,
+  { centers, hills, centerHills }: Towns,
 ) {
   const total = prefs.reduce((sum, p) => sum + (p.on ? p.weight : 0), 0)
   const terrain = prefs[terrainLayer]
   const out = new Float32Array(centers.length).fill(-1)
   for (let town = 0; town < centers.length; town++) {
     const i = centers[town]
-    if (i < 0 || scores[i] < 0 || people[town] > most) continue
+    if (i < 0 || scores[i] < 0) continue
     const extra = terrain.on ? terrain.weight * (hills[town] - centerHills[town]) : 0
     out[town] = scores[i] + (100 * extra) / total
   }

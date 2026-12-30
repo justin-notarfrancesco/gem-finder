@@ -151,7 +151,7 @@ test('impact counts what each filter hides and what only it hides', () => {
   )
 })
 // Ranks towns along the equator, where 0.06 degrees is about 4.1 miles.
-function rankTowns(scores, { lngs, on = [0], most, limit, ...towns }) {
+function rankTowns(scores, { lngs, on = [0], limit, ...towns }) {
   const prefs = defaults().map((p, j) => ({ ...p, on: on.includes(j) }))
   const zeros = towns.centers.map(() => 0)
   const g = {
@@ -159,10 +159,9 @@ function rankTowns(scores, { lngs, on = [0], most, limit, ...towns }) {
     downtowns: [],
     hills: zeros,
     centerHills: zeros,
-    people: zeros,
     ...towns,
   }
-  const byTown = townScores(Float32Array.from(scores), prefs, g, most)
+  const byTown = townScores(Float32Array.from(scores), prefs, g)
   return topPlaces(byTown, prefs, g, limit)
 }
 test('each town is scored at its center, and left out if that is ruled out', () => {
@@ -175,25 +174,15 @@ test('each town is scored at its center, and left out if that is ruled out', () 
     ],
   )
 })
-test('a density limit holds towns to the average around them', () => {
-  const towns = { lngs: [0, 2, 4], centers: [0, 1, 2], people: [500, 501, 0xffff] }
-  assert.deepEqual(rankTowns([50, 90, 80], { ...towns, most: 500 }), [
-    { town: 0, i: 0, score: 50, nearby: [] },
-  ])
-  assert.equal(rankTowns([50, 90, 80], towns).length, 3)
-})
-test('averages cover the hexes around a town and skip missing data', () => {
-  const values = [2, 4, 90, undefined, undefined]
+test('averages cover the hexes around each one and skip missing data', () => {
+  // The third hex is over three miles from the first, but not the second.
   const xy = [0, 0.03, 0.06, 1, 2].flatMap((lng) => [lng, 0])
-  // The third hex is over three miles from the first.
-  assert.deepEqual(
-    averagesAround(xy, [0, 3, -1], [(i) => values[i], () => 1]),
-    [
-      [3, 1],
-      [undefined, 1],
-      [undefined, undefined],
-    ],
-  )
+  const [some, all] = averagesAround(xy, [
+    [2, 4, 90, NaN, 7],
+    [1, 1, 1, 1, 1],
+  ])
+  assert.deepEqual([...some], [3, 32, 47, NaN, 7])
+  assert.deepEqual([...all], [1, 1, 1, 1, 1])
 })
 test('a town gets the hills around it, only while they count', () => {
   const towns = {

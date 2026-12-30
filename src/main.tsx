@@ -232,13 +232,13 @@ function App({ g }: { g: Grid }) {
     [g, g.urban, drawn.urban, stateFlags],
   )
   // A finished preset already accounts for its own filters.
-  // Quiet surroundings stays apart, since towns meet it by a wider area.
   const filtered = useMemo(() => {
     if (finished) return undefined
     let flags = mask
     if (g.airportTenths)
       flags = airportMask(g.airportTenths, drawn.airport, flags)
     flags = waterMask(g.water, drawn.water, flags)
+    if (g.density) flags = quietMask(g.density, drawn.quiet, flags)
     return climateMask(g.climate, drawn.climate, flags)
   }, [
     g,
@@ -246,6 +246,7 @@ function App({ g }: { g: Grid }) {
     mask,
     drawn.airport,
     drawn.water,
+    drawn.quiet,
     drawn.climate,
   ])
   // Someone's own town limits rescore that layer. New layers can arrive with any
@@ -262,7 +263,7 @@ function App({ g }: { g: Grid }) {
     () => withLively(g.values, lively),
     [g, lively, drawn.prefs],
   )
-  const open = useMemo(
+  const result = useMemo(
     () =>
       finished
         ? g.results[finished]!
@@ -271,27 +272,13 @@ function App({ g }: { g: Grid }) {
           : calculate(g.floors, values, drawn.prefs, filtered),
     [g, values, finished, scored, drawn.prefs, filtered],
   )
-  const crowded = useMemo(
-    () =>
-      finished || !g.density ? undefined : quietMask(g.density, drawn.quiet),
-    [g, g.density, finished, drawn.quiet],
-  )
-  const result = useMemo(
-    () => (crowded ? hide(open.scores, open.total, crowded) : open),
-    [open, crowded],
-  )
   const readyMade = g.presets.find((p) => p.key === finished)
   const byTown = useMemo(
     () =>
       finished
         ? g.townResults[finished]!
-        : townScores(
-            open.scores,
-            drawn.prefs,
-            g,
-            drawn.quiet.enabled ? drawn.quiet.people : undefined,
-          ),
-    [g, finished, open, drawn.prefs, drawn.quiet],
+        : townScores(result.scores, drawn.prefs, g),
+    [g, finished, result, drawn.prefs],
   )
   const places = useMemo(
     () => readyMade?.places ?? topPlaces(byTown, drawn.prefs, g),

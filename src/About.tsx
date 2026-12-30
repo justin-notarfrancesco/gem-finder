@@ -45,11 +45,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       <p>
         Each town is scored at its indie downtown, or at its center if it has
         none. Hilly terrain averages the hexes within {aroundMiles} miles, so a
-        town in a valley gets credit for the hills around it. Quiet
-        surroundings averages the same area, so a quiet town can have a busy
-        center that is gray on the map. If any other filter or must-have rules
-        out the center, the town is left out. The score can differ from the
-        color of any one hex. Towns within {groupMiles} miles of
+        town in a valley gets credit for the hills around it. If a filter or
+        must-have rules out the center, the town is left out. The score can
+        differ from the color of any one hex. Towns within {groupMiles} miles of
         each other share an entry, named for the indie downtown while Indie
         towns counts, or else for the best one. A note marks the preference
         where a town most

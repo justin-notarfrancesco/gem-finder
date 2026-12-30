@@ -12,6 +12,7 @@ export type SmallTowns = {
   file: TownFile
   index: Uint16Array
   tenths: Uint16Array
+  // Residents per square mile, averaged around the hex by scripts/pack.mjs.
   density: Uint16Array
 }
 export const none = 0xffff

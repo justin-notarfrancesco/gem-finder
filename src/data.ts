@@ -58,7 +58,6 @@ export type Grid = Manifest & {
   // What surrounds each town. See scripts/around.mjs.
   hills: Float64Array
   centerHills: Float64Array
-  people: Uint32Array
   // These arrive when something needs them. See plan.ts.
   results: Partial<Record<PresetKey, Result>>
   townResults: Partial<Record<PresetKey, Float32Array>>
@@ -66,6 +65,7 @@ export type Grid = Manifest & {
   values: Float32Array
   urban?: UrbanIndex
   airportTenths?: Uint32Array
+  // Averaged around each hex, like the hills.
   density?: Uint32Array
   // The town behind each hex's lively score, for scoring by other settings.
   lively?: { index: Uint32Array; tenths: Uint32Array; file: TownFile }
@@ -75,7 +75,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-17', init)
+  const r = await fetch('/data/' + name + '?v=towns-18', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -136,7 +136,7 @@ export async function load(): Promise<Grid> {
   )
     throw Error('Dataset mismatch')
   const { key } = presets[0]
-  const [centers, hills, centerHills, people, townsShown] = townColumns
+  const [centers, hills, centerHills, townsShown] = townColumns
   const later = () => ({ tenths: new Uint32Array(0) })
   return {
     ...manifest,
@@ -153,7 +153,6 @@ export async function load(): Promise<Grid> {
     centers: Int32Array.from(centers, (v) => v - 1),
     hills: Float64Array.from(hills, (v) => v / 10000),
     centerHills: Float64Array.from(centerHills, (v) => v / 10000),
-    people,
     results: { [key]: finished(manifest, key, shown) },
     townResults: { [key]: fromShown(townsShown) },
     values: new Float32Array(n * layerCount),
