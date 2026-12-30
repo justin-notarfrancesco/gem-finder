@@ -1,4 +1,4 @@
-import { activePreset, presets, type PresetKey } from './presets.ts'
+import { activePreset, presets, sameCities, type PresetKey } from './presets.ts'
 import {
   baseWeight,
   layerCount,
@@ -10,7 +10,7 @@ import {
 import { riskKeys, type ClimateSettings, type RiskKey } from './climate.ts'
 import { isStandard, type TownSettings } from './lively.ts'
 import type { QuietSettings } from './towns.ts'
-import type { UrbanSettings } from './urban.ts'
+import { avoidsCities, type UrbanSettings } from './urban.ts'
 import type { LakeSize, WaterSettings } from './water.ts'
 
 export type Settings = {
@@ -40,6 +40,8 @@ export type Plan = {
   // The starting preferences share one ready-made score, whatever is filtered.
   scored: boolean
   files: ColumnFile[]
+  // What the map can go without at first.
+  later: ColumnFile[]
 }
 
 // Whether the lively layer is on with someone's own limits.
@@ -50,30 +52,30 @@ export const narrowsTowns = ({ prefs, town }: Pick<Settings, 'prefs' | 'town'>) 
 export function plan(s: Settings): Plan {
   const { prefs, urban, airport, water, quiet, climate } = s
   const files: ColumnFile[] = []
-  if (
-    urban.mode === 'population' ||
-    (urban.mode === 'cities' && urban.cities.length)
-  )
-    files.push('urban')
   if (water.enabled)
     for (const type of water.types)
       files.push(`shore-${type === 'inland' ? water.acres : type}`)
   for (const key of riskKeys)
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
-  const preset = activePreset({ prefs, airport, quiet, town: s.town })?.key
+  const preset = activePreset(s)
   const scored = prefs.every(
     (p, j) =>
       !p.required &&
       p.on === !startsOff.includes(j) &&
       (!p.on || p.weight === baseWeight),
   )
-  if (preset && !files.length && !s.excluded.size)
+  const own = preset?.settings().urban
+  const usual = own ? sameCities(urban, own) : !avoidsCities(urban)
+  if (preset && usual && !files.length && !s.excluded.size)
     return {
-      preset,
+      preset: preset.key,
       scored,
       // The first preset opens with the map.
-      files: preset === presets[0].key ? [] : [`preset-${preset}`],
+      files: preset === presets[0] ? [] : [`preset-${preset.key}`],
+      // Details need this to say why a place is hidden.
+      later: own ? ['urban'] : [],
     }
+  if (avoidsCities(urban)) files.unshift('urban')
   if (airport.enabled) files.push('airport')
   if (quiet.enabled) files.push('density')
   if (scored) files.push('scores')
@@ -81,5 +83,5 @@ export function plan(s: Settings): Plan {
     for (let j = 0; j < layerCount; j++)
       if (prefs[j].on) files.push(`layer-${j}`)
   if (narrowsTowns(s)) files.push('towns')
-  return { scored, files }
+  return { scored, files, later: [] }
 }

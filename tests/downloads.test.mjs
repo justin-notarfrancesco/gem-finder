@@ -25,7 +25,7 @@ import { impactOf } from '../src/impact.ts'
 import { climateDefaults } from '../src/climate.ts'
 import { townDefaults } from '../src/lively.ts'
 import { quietDefaults, quietMask } from '../src/towns.ts'
-import { urbanDefaults } from '../src/urban.ts'
+import { exclusions, urbanDefaults } from '../src/urban.ts'
 import { waterDefaults } from '../src/water.ts'
 
 const read = (folder, name) =>
@@ -117,13 +117,18 @@ test('computed centers and corners match the published H3 geometry', () => {
 test('ready-made presets show the same scores, order and count as scoring them', () => {
   const tenths = new Uint16Array(source('airports.bin'), 0, n)
   const density = u16(source('small-towns.bin'), 2)
+  const areas = JSON.parse(new TextDecoder().decode(source('urban.bin')))
   presets.forEach(({ key, settings }, k) => {
-    const { prefs, airport, quiet } = settings()
+    const { prefs, airport, quiet, urban = urbanDefaults() } = settings()
     const exact = calculate(
       g.floors,
       values,
       prefs,
-      quietMask(density, quiet, airportMask(tenths, airport)),
+      quietMask(
+        density,
+        quiet,
+        airportMask(tenths, airport, exclusions(areas, urban)),
+      ),
     )
     const { scores, ...rest } = exact
     const [shown] = k ? packed('preset-' + key) : [opening]
@@ -134,6 +139,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
         values,
         airportTenths: tenths,
         density,
+        urban: areas,
         water: {},
         climate: {},
       },
@@ -142,7 +148,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
         airport,
         quiet,
         excluded: new Set(),
-        urban: urbanDefaults(),
+        urban,
         water: waterDefaults(),
         climate: climateDefaults(),
       },
@@ -271,9 +277,15 @@ test('only the choices in use are downloaded', () => {
   assert.deepEqual(plan(settings()).files, [])
   const town = presets[1].settings()
   assert.deepEqual(plan(settings(town)).files, ['preset-town'])
+  assert.deepEqual(plan(settings(town)).later, ['urban'])
+  const farther = { ...town.urban, distance: 10 }
+  assert.ok(
+    plan(settings({ ...town, urban: farther })).files.includes('layer-7'),
+  )
   const ohio = { excluded: new Set(['OH']) }
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])
   assert.deepEqual(plan(settings({ ...town, ...ohio })).files, [
+    'urban',
     'airport',
     'layer-3',
     'layer-4',

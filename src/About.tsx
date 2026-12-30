@@ -103,16 +103,17 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         include named and unnamed inland lakes regardless of ownership. Water
         levels can change. A nearby shoreline may be private or inaccessible.
       </p>
-      <h3>Small towns and quiet surroundings</h3>
+      <h3>Indie towns and quiet surroundings</h3>
       <p>
-        Indie towns looks for small towns with a cluster of independent
-        cafés, bookstores, galleries, museums, theaters, music and gift shops,
-        markets, makers and similar spots, and no more than 100,000 people within seven miles.
+        Indie towns looks for downtowns with a cluster of independent cafés,
+        bookstores, galleries, museums, theaters, music and gift shops, markets,
+        makers and similar spots. Cities count too. Use City size and distance
+        to keep them away, as the Mountain town preset does.
         A town’s strength averages two things: how many of these spots it has for
         its population and how many in all. That keeps tiny towns with a few
         shops below real hubs. Places within a mile of the center get full credit, which fades to
         zero {townMiles} miles away.
-        Under Which towns count you can ask for more spots or certain kinds.
+        Under What a town needs you can ask for more spots or certain kinds.
         That can only lower a place’s score, never raise it.
         Details name the town that gives a hex its best score, which may not
         be the nearest. Mapping is uneven, so some lively towns are missing,
@@ -194,7 +195,7 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       <h3>Coverage and sources</h3>
       <p>
         A layer scores zero when no store or club is within 100 miles, no
-        matching amenities or small towns are nearby, or terrain or
+        matching amenities or indie towns are nearby, or terrain or
         walkability data is missing. Directory coverage varies. A zero count
         means no matching location in the data.
       </p>

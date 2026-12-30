@@ -1754,8 +1754,10 @@ summary:focus-visible {
 .town-parts summary::-webkit-details-marker {
   display: none;
 }
-.town-parts summary small {
+.town-parts summary svg {
   margin-left: auto;
+}
+.town-parts summary small {
   color: var(--sub);
 }
 .town-parts[open] summary svg {

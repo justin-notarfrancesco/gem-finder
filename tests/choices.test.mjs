@@ -10,7 +10,8 @@ import {
   toSettings,
 } from '../src/choices.ts'
 import { countImpact } from '../src/impact.ts'
-import { activePreset, presets } from '../src/presets.ts'
+import { activePreset, citiesFor, presets } from '../src/presets.ts'
+import { urbanDefaults } from '../src/urban.ts'
 import { calculate, defaults, topPlaces, topWeight } from '../src/score.ts'
 
 const { cities } = JSON.parse(
@@ -73,6 +74,20 @@ test('a broken link falls back to safe settings', () => {
     ),
     states: ['VT'],
   })
+})
+test('Mountain town keeps cities away without replacing a city choice', () => {
+  const settings = (key) => presets.find((p) => p.key === key).settings()
+  const town = settings('town'),
+    off = { ...urbanDefaults(), cities: [3] }
+  const set = citiesFor(town, off)
+  assert.deepEqual(set, { ...town.urban, cities: [3] })
+  assert.equal(activePreset({ ...town, urban: set }).key, 'town')
+  assert.equal(activePreset({ ...town, urban: off }), undefined)
+  // The next preset turns it off again, but leaves a personal choice alone.
+  assert.equal(citiesFor(settings('city'), set).mode, 'off')
+  const own = { ...urbanDefaults(), mode: 'population', threshold: 1000000 }
+  assert.equal(citiesFor(town, own), own)
+  assert.equal(citiesFor(settings('city'), own), own)
 })
 test('town limits end a preset only while the lively layer is on', () => {
   const town = { ...startingChoices().town, spots: 20 }

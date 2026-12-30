@@ -59,6 +59,7 @@ import { narrowsTowns, plan } from './plan'
 import PreferenceRow from './Preferences'
 import {
   activePreset,
+  citiesFor,
   custom,
   presets,
   starts,
@@ -194,6 +195,7 @@ function App({ g }: { g: Grid }) {
       ...base,
       ...next,
       town: townDefaults(),
+      urban: citiesFor(next, base.urban),
       // Keep chosen limits for the next time they are must-haves.
       prefs: next.prefs.map((p, j) => ({
         ...p,
@@ -207,10 +209,9 @@ function App({ g }: { g: Grid }) {
   const startingPoint = activePreset(choices) ?? custom
 
   // The map keeps its last settings until the data for new ones arrives.
-  const { ready, failed, retry } = useColumns(
-    g,
-    useMemo(() => plan(settings).files, [settings]),
-  )
+  const needed = useMemo(() => plan(settings), [settings])
+  const { ready, failed, retry } = useColumns(g, needed.files)
+  useColumns(g, needed.later)
   const [shown, show] = useState(settings)
   // An opening link can need data the map doesn't have yet.
   const [started, start] = useState(ready)
@@ -227,9 +228,9 @@ function App({ g }: { g: Grid }) {
   )
   const mask = useMemo(
     () => (g.urban ? exclusions(g.urban, drawn.urban, stateFlags) : stateFlags),
-    [g, drawn.urban, stateFlags],
+    [g, g.urban, drawn.urban, stateFlags],
   )
-  // A finished preset already accounts for its own airport and quiet filters.
+  // A finished preset already accounts for its own filters.
   const filtered = useMemo(() => {
     if (finished) return undefined
     let flags = mask
@@ -477,14 +478,13 @@ function App({ g }: { g: Grid }) {
             </div>
             <p>
               {startingPoint.key === custom.key && prefs.some((p) => p.on)
-                ? 'Your own mix. Pick a preset to start over.'
+                ? 'Your own mix.'
                 : startingPoint.note}
             </p>
           </div>
           <h2>Rank places by</h2>
           <p className="section-note">
-            Want raises a place’s score. Must have also hides places without it.
-            Select a name to see what it measures or make it count double.
+            Must have hides places without it.
           </p>
           {layerGroups.map(({ title, layers }) => (
             <section className="layer-group" key={title}>
@@ -508,9 +508,6 @@ function App({ g }: { g: Grid }) {
           <div className="section-title row">
             <h2>Only show places</h2>
           </div>
-          <p className="section-note">
-            These hide places without changing any scores.
-          </p>
           <StateFilter
             states={states}
             chosen={choices.states}

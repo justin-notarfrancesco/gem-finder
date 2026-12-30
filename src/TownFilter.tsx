@@ -24,14 +24,10 @@ export default function TownFilter({
   return (
     <details className="town-parts">
       <summary>
-        <span>Which towns count</span>
-        <small>{standard ? 'Standard' : 'Customized'}</small>
+        <span>What a town needs</span>
+        {!standard && <small>Changed</small>}
         <ChevronDown size={14} />
       </summary>
-      <p>
-        A town scores on how many independent spots cluster downtown, in all and
-        for its population. Closer towns count more. Narrow them down by:
-      </p>
       <Slider
         id="town-spots"
         label="Fewest independent spots"
@@ -55,7 +51,7 @@ export default function TownFilter({
       />
       {!standard && (
         <button className="link" onClick={() => update(townDefaults())}>
-          Back to standard
+          Clear
         </button>
       )}
     </details>

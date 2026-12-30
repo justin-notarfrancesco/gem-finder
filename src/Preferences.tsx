@@ -41,15 +41,15 @@ const icons = [
   Signpost,
 ]
 export const descriptions = [
-  'How close the nearest Trader Joe’s, ALDI or Lidl is.',
-  'How close the nearest Target store is.',
-  'How close the nearest Life Time, Equinox or similar full-service gym is.',
-  'How close the nearest library is. Within 2 miles gets full marks, fading to none at 10.',
-  'How close the nearest five coffee shops are. Each counts fully within 2 miles, fading to nothing at 10.',
-  'How much the ground rises and falls. Hillier places score higher.',
-  'How easy it is to get around on foot, from the EPA’s walkability index. It looks at street layout, mix of uses and transit.',
-  'How close a small town with plenty of independent shops, cafés and arts venues is. The best one within 15 miles counts. Towns with over 100,000 people within 7 miles don’t.',
-  'How many miles of trail and how much open public land are within 5 and 10 miles.',
+  'Distance to a Trader Joe’s, ALDI or Lidl.',
+  'Distance to a Target.',
+  'Distance to a Life Time, Equinox or similar gym.',
+  'Distance to a library.',
+  'Distance to the nearest five coffee shops.',
+  'How much the ground rises and falls.',
+  'The EPA’s walkability index.',
+  'Distance to a downtown full of independent shops, cafés and arts.',
+  'Trails and public land within 10 miles.',
 ]
 const levels = [
   ['off', 'Off'],
@@ -59,12 +59,12 @@ const levels = [
 
 function needText(j: number, cutoff: number) {
   if (j === livelyLayer)
-    return `Only within ${cutoff} mi of a small town that counts.`
-  if (j === hikingLayer) return 'Only places with above-average hiking access.'
-  if (j === terrainLayer) return 'Only the hillier half of the region.'
+    return `Within ${cutoff} mi`
+  if (j === hikingLayer) return 'Above average'
+  if (j === terrainLayer) return 'Hillier than average'
   const [one, many] =
     j === 3 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']
-  return `Only places with ${cutoff > 1 ? `${cutoff}+ ${many}` : `a ${one}`} within 5 mi.`
+  return `${cutoff > 1 ? `${cutoff}+ ${many}` : `A ${one}`} within 5 mi`
 }
 
 export default function PreferenceRow({
@@ -138,7 +138,7 @@ export default function PreferenceRow({
           <span>
             <Star size={11} />
           </span>
-          Matters most (counts double)
+          Count double
         </button>
       </div>
       {level === 'need' && (

@@ -399,9 +399,7 @@ function Facts({
         {town && (
           <>
             <p>
-              {town.name}, with {town.venues} independent spots around its
-              center and {town.people.toLocaleString('en-US')} people within 7
-              miles
+              {town.name}, {town.venues} independent spots
             </p>
             <ul className="spots">
               {spotCounts(d.smallTowns.file.kinds, town.counts)

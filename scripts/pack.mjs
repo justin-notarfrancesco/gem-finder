@@ -21,6 +21,7 @@ import {
 } from '../src/score.ts'
 import { countImpact, needMasks } from '../src/impact.ts'
 import { quietMask } from '../src/towns.ts'
+import { exclusions } from '../src/urban.ts'
 
 const source = new URL('../data/', import.meta.url)
 const target = new URL('../public/data/', import.meta.url)
@@ -76,25 +77,13 @@ const trails = u16(unzip('trails.bin'))
 const climateBytes = unzip('climate.bin')
 const climate = [0, 1, 2].map((j) => new Uint8Array(climateBytes, j * n, n))
 
-// One point for each lively downtown, at the hex closest to its busiest center.
+// One point for each lively small downtown, busiest first, at the hex closest to its busiest center.
 // Of any within a group's reach of each other, only the liveliest counts.
 const { cities } = json('labels.json')
 const placeIndex = new Map(cities.map((c, j) => [c.join(), j]))
-const { towns: centers } = json('small-towns.json')
-const nearest = new Map()
-for (let i = 0; i < n; i++) {
-  const at = nearest.get(towns[0][i])
-  if (at === undefined || towns[1][i] < towns[1][at]) nearest.set(towns[0][i], i)
-}
+const { downtowns: spots, ...townFile } = json('small-towns.json')
 const downtowns = []
-const busiest = centers
-  .map((_, k) => k)
-  .sort((a, b) => centers[b][2] - centers[a][2] || a - b)
-for (const k of busiest) {
-  const [name, state] = centers[k]
-  const i = nearest.get(k)
-  // Outshone by another center close by, so no hex here marks where it is.
-  if (i === undefined || towns[1][i] > 10) continue
+for (const [name, state, i] of spots) {
   const home = city[i] === 0xffff ? -1 : city[i] & 0x7fff
   const place =
     cities[home]?.join() === `${name},${state}`
@@ -112,9 +101,15 @@ for (const k of busiest) {
 
 // The opening view: hexes, place names and the finished map for the first preset.
 const floors = needFloors(raw, values)
+const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
 const results = presets.map(({ key, settings }) => {
-  const { prefs, airport, quiet } = settings()
-  const mask = quietMask(towns[2], quiet, airportMask(airportTenths, airport))
+  const { prefs, airport, quiet, urban: avoid } = settings()
+  const cities = avoid && exclusions(urban, avoid)
+  const mask = quietMask(
+    towns[2],
+    quiet,
+    airportMask(airportTenths, airport, cities),
+  )
   const result = calculate(floors, values, prefs, mask)
   const places = topPlaces(result.scores, { city, county, xy, downtowns })
   return {
@@ -127,6 +122,7 @@ const results = presets.map(({ key, settings }) => {
     ),
     // Untouched presets don't download the columns these counts come from.
     impact: countImpact([
+      ['urban', cities],
       ['airport', airportMask(airportTenths, airport)],
       ['quiet', quietMask(towns[2], quiet)],
       ...needMasks(floors, values, prefs),
@@ -191,6 +187,7 @@ saveJson('grid.json', {
 })
 
 save('airport.bin', encodeColumns([airportTenths]))
+saveJson('small-towns.json', townFile)
 save('density.bin', encodeColumns([towns[2]]))
 // The town behind each hex's lively score and how far it is, in tenths of a mile.
 save('towns.bin', encodeColumns([towns[0], towns[1]]))
@@ -202,7 +199,6 @@ save('towns.bin', encodeColumns([towns[0], towns[1]]))
 )
 
 // One long list of hexes, with the length of each area's and place's part.
-const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
 if (urban.count !== n) throw Error('Urban areas do not match the grid')
 const lists = [
   ...urban.areas.map((a) => a.hexes),
@@ -275,7 +271,6 @@ for (const name of [
   'search.bin',
   'airports.json',
   'water.json',
-  'small-towns.json',
 ])
   writeFileSync(new URL(name, target), read(name))
 await Promise.all(writes)

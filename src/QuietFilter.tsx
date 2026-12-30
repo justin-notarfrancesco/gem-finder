@@ -42,10 +42,7 @@ export default function QuietFilter({
           )
         }
       />
-      <p>
-        Counts residents in and around the hex. Lower is more rural, and 250
-        still allows homes near a village.
-      </p>
+      <p>250 still allows homes near a village.</p>
     </FilterCard>
   )
 }

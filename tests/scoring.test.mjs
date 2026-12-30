@@ -809,12 +809,16 @@ const smallTowns = decodeTowns(
   n,
 )
 const preset = (key) => presets.find((p) => p.key === key).settings()
-const run = ({ prefs, airport, quiet }) =>
+const run = ({ prefs, airport, quiet, urban: avoid }) =>
   calculate(
     floors,
     values,
     prefs,
-    quietMask(smallTowns.density, quiet, airportMask(tenths, airport)),
+    quietMask(
+      smallTowns.density,
+      quiet,
+      airportMask(tenths, airport, avoid && exclusions(urban, avoid)),
+    ),
   )
 test('the small town score names a town in reach and is zero everywhere else', () => {
   for (let i = 0; i < n; i++) {
@@ -836,8 +840,8 @@ test('the small town score names a town in reach and is zero everywhere else', (
     assert.equal(town.name, `${city}, ${state}`)
     assert.ok(town.miles < 3 && town.venues >= 5)
   }
-  // Big cities have plenty of venues but are not small towns.
-  assert.equal(townNear(smallTowns, lookup('Hoboken', 'NJ')), undefined)
+  // Cities count too. City size and distance is what keeps them away.
+  assert.ok(townNear(smallTowns, lookup('Hoboken', 'NJ')).people > 100000)
   assert.equal(rawText(0, livelyLayer), 'None')
   const p = defaults()
   Object.assign(p[livelyLayer], { on: true, required: true })
@@ -984,10 +988,19 @@ test('Metroburb is the starting point and Mountain town surfaces small towns', (
   })
   assert.ok(nearer.count < n / 3)
   assert.ok(town.top.every((i) => tenths[i] <= 1200))
-  // The towns themselves stay on the map, not just their outskirts.
+  // The towns themselves stay on the map, not just their outskirts, and cities don't.
+  const cities = exclusions(urban, preset('town').urban)
+  assert.ok(town.scores.every((score, i) => score < 0 || !cities[i]))
+  assert.ok(town.scores[lookup('Hoboken', 'NJ')] < 0)
   for (let i = 0; i < n; i++) {
     const near = townNear(smallTowns, i)
-    if (near && near.miles <= 1 && tenths[i] <= 1200 && town.scores[i] < 0)
+    if (
+      near &&
+      near.miles <= 1 &&
+      tenths[i] <= 1200 &&
+      !cities[i] &&
+      town.scores[i] < 0
+    )
       assert.fail(`${near.name} is hidden`)
   }
   const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)

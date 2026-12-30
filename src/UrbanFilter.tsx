@@ -167,18 +167,19 @@ export default function UrbanFilter({
           />
         </>
       )}
-      <p>
-        {!active
-          ? mode === 'cities'
-            ? 'Add the cities you want to stay away from.'
-            : 'Hide cities above a size you pick, or by name, along with their suburbs.'
-          : distance === 'whole'
-            ? 'Hides each city and all of its suburbs, even across state lines.'
-            : `Hides each city and its suburbs within ${distance} miles, even across state lines.`}
-        {mode === 'population' &&
-          g.urban &&
-          ` ${g.urban.areas.filter((a) => a.population >= threshold).length} urban areas match (2020 Census).`}
-      </p>
+      {!active && (
+        <p>
+          {mode === 'cities'
+            ? 'Add cities to hide.'
+            : 'Hides cities and nearby suburbs.'}
+        </p>
+      )}
+      {mode === 'population' && g.urban && (
+        <p>
+          {g.urban.areas.filter((a) => a.population >= threshold).length} urban
+          areas match
+        </p>
+      )}
       {isRural && (
         <p>
           For a town outside any urban area, the distance applies in every

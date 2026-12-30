@@ -1,4 +1,4 @@
-"""Find lively small-town centers and score each hex by the best one nearby."""
+"""Find lively downtowns and score each hex by the best one nearby."""
 
 import gzip, json, re
 import duckdb
@@ -7,7 +7,6 @@ import pyogrio
 import shapely as s
 from pyproj import Transformer
 from scipy.spatial import cKDTree
-from scipy.stats import rankdata
 
 from grid import CACHE, OUT, read_shapes, sphere
 from metrics import chord, miles, normalize
@@ -25,9 +24,11 @@ KINDS, BEYOND_CAFES = 4, 6
 FEWEST_RESIDENTS = 20_000
 # How strongly nearby population discounts the venue count.
 DISCOUNTS = [0.25, 0.5, 0.75]
-# "Small" means at most this many residents within seven miles of the center.
+# Residents are counted within seven miles of the center. Centers with at most this
+# many set the scale, and those in bigger places are placed on it, so a city's many
+# venues don't push small towns down.
 TOWN_MILES = 7
-MAX_RESIDENTS = 100_000
+SCALE_RESIDENTS = 100_000
 # The score averages a fade to zero at each distance. Keep the largest in step with
 # townMiles in src/score.ts.
 FADES = [10, 15]
@@ -156,6 +157,13 @@ def fade(away):
     )
 
 
+def percentile(values, scale):
+    """Where values fall among the scale's, from 0 to 1, giving ties their average."""
+    scale = np.sort(scale)
+    left, right = (np.searchsorted(scale, values, side) for side in ("left", "right"))
+    return np.minimum((left + right + 1) / 2 / len(scale), 1)
+
+
 def towns():
     xy, xyz, kinds = independents()
     kind_names, codes = np.unique(kinds, return_inverse=True)
@@ -174,17 +182,16 @@ def towns():
         )
     center = np.flatnonzero(np.any(qualifies, axis=0))
     people = residents(xyz[center])
-    small = people <= MAX_RESIDENTS
-    center, people = center[small], people[small]
+    small = people <= SCALE_RESIDENTS
     # Rank the centers that meet each definition. A place that misses one scores zero
     # there. The population floor stops a tiny town from dominating.
     strength = np.zeros(len(center))
     for size, ok in zip(counted, qualifies):
         ok = ok[center]
         venues, crowd = size[center[ok]], np.maximum(people[ok], FEWEST_RESIDENTS)
-        share = [rankdata(venues / crowd**power) for power in DISCOUNTS]
-        parts = [np.mean(share, axis=0), rankdata(venues)]
-        strength[ok] += np.mean(parts, axis=0) / ok.sum()
+        ranks = lambda v: percentile(v, v[small[ok]])
+        share = [ranks(venues / crowd**power) for power in DISCOUNTS]
+        strength[ok] += np.mean([np.mean(share, axis=0), ranks(venues)], axis=0)
     strength /= len(CENTERS)
     # Report venues within the widest radius, in all and by kind.
     size = sizes[-1]
@@ -198,6 +205,9 @@ def towns():
     n = len(hexes)
     score = np.zeros(n)
     best = np.full(n, -1)
+    # The same from small centers alone, which set the scale.
+    small_score = np.zeros(n)
+    small_best = np.full(n, -1)
     tree = cKDTree(xyz[center])
     for start in range(0, n, 20000):
         block = hexes[start : start + 20000]
@@ -208,14 +218,18 @@ def towns():
             value = strength[options] * fade(away)
             k = value.argmax()
             score[i], best[i] = value[k], options[k]
-    # Average the score itself with its percentile among hexes in reach of a town.
+            value = value * small[options]
+            k = value.argmax()
+            if value[k]:
+                small_score[i], small_best[i] = value[k], options[k]
+    # Average the score itself with its percentile among hexes in reach of a small one.
     reached = score > 0
     # The same conversion at evenly spaced values, so the app can score a hex by
     # another town when someone's settings rule out its best one.
     steps = np.linspace(0, 1, CURVE + 1)
-    ordered = np.sort(score[reached])
+    ordered = np.sort(small_score[small_score > 0])
     curve = (steps + np.searchsorted(ordered, steps, "right") / len(ordered)) / 2
-    score[reached] = (score[reached] + rankdata(score[reached]) / reached.sum()) / 2
+    score[reached] = (score[reached] + percentile(score[reached], ordered)) / 2
 
     # Name each center after the place its hex is in, or else the nearest Census place.
     # The nearest one alone can be across a river, in another town.
@@ -228,6 +242,8 @@ def towns():
     # Decide on the rounded score so a town is named only where it counts.
     raw = (score * 100).round(3)
     has = raw > 0
+    # Small centers that are the best small one somewhere can name Top 25 entries.
+    naming = np.unique(small_best[small_best >= 0])
     used = np.unique(best[has])
     away = np.full(n, NONE)
     away[has] = np.rint(
@@ -252,7 +268,24 @@ def towns():
     for k in np.argsort(-strength, kind="stable"):
         strongest.setdefault(int(named[k]), k)
     known = {int(named[k]) for k in used}
-    rest = sorted(k for place, k in strongest.items() if place not in known)
+    rest = {k for place, k in strongest.items() if place not in known}
+    listed = [*used, *sorted(rest)]
+    # The hex nearest each naming center among those it is best for, if it is close
+    # enough to mark the spot. Busiest first.
+    spot = {}
+    hexes_in = np.flatnonzero(small_best >= 0)
+    apart = np.rint(
+        miles(np.linalg.norm(xyz[center[small_best[hexes_in]]] - hexes[hexes_in], axis=1))
+        * 10
+    )
+    for i, tenths in zip(hexes_in, apart):
+        k = int(small_best[i])
+        if k not in spot or tenths < spot[k][0]:
+            spot[k] = (tenths, int(i))
+    busiest = sorted(naming.tolist(), key=lambda k: (-size[center[k]], k))
+    downtowns = [
+        [*labels[named[k]], spot[k][1]] for k in busiest if spot[k][0] <= 10
+    ]
     (OUT / "small-towns.json").write_text(
         json.dumps(
             dict(
@@ -267,8 +300,9 @@ def towns():
                         *xy[center[k]].round(4).tolist(),
                         round(float(strength[k]), 5),
                     ]
-                    for k in [*used, *rest]
+                    for k in listed
                 ],
+                downtowns=downtowns,
             ),
             separators=(",", ":"),
             ensure_ascii=False,
@@ -276,7 +310,7 @@ def towns():
     )
     np.savez(CACHE / "towns.npz", ids=grid["ids"], raw=raw)
     print(
-        f"{len(xy):,} independent venues, {len(center):,} center points in small towns,",
+        f"{len(xy):,} independent venues, {len(center):,} downtown center points,",
         f"{has.sum():,} hexes within {REACH} mi",
     )
 

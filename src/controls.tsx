@@ -113,16 +113,10 @@ type OneImpact = Impact[keyof Impact]
 // What a filter costs, so people can tell which one to loosen.
 export function ImpactNote({ impact }: { impact?: OneImpact }) {
   if (!impact) return null
-  const { hides, alone } = impact
+  const { hides } = impact
   return (
     <p className="impact">
-      {hides
-        ? `Hides ${count(hides)} ${hides === 1 ? 'area' : 'areas'}. ${
-            alone
-              ? `Removing it brings back ${alone === hides ? 'all of them' : count(alone)}.`
-              : 'Other filters hide them all too.'
-          }`
-        : 'Hides nothing right now.'}
+      Hides {count(hides)} {hides === 1 ? 'area' : 'areas'}
     </p>
   )
 }

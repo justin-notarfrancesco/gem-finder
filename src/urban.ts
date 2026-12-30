@@ -33,16 +33,15 @@ export function urbanDefaults(): UrbanSettings {
   }
 }
 
+export const avoidsCities = ({ mode, cities }: UrbanSettings) =>
+  mode === 'population' || (mode === 'cities' && cities.length > 0)
+
 export function exclusions(
   index: UrbanIndex,
   settings: UrbanSettings,
   states?: Uint8Array,
 ) {
-  if (
-    settings.mode === 'off' ||
-    (settings.mode === 'cities' && !settings.cities.length)
-  )
-    return states
+  if (!avoidsCities(settings)) return states
   const mask = states?.slice() ?? new Uint8Array(index.count)
   const { distance } = settings
   function mark(rows: ArrayLike<number>) {
