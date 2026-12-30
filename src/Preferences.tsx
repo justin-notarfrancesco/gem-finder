@@ -44,7 +44,7 @@ export const descriptions = [
   'How close the nearest Trader Joe’s, ALDI or Lidl is.',
   'How close the nearest Target store is.',
   'How close the nearest Life Time, Equinox or similar full-service gym is.',
-  'How many libraries are within 5 miles. Two or more get full marks.',
+  'Whether a library is within 5 miles. One is enough for full marks.',
   'How many coffee shops are within 5 miles. Five or more get full marks.',
   'How much the ground rises and falls. Hillier places score higher.',
   'How easy it is to get around on foot, from the EPA’s walkability index. It looks at street layout, mix of uses and transit.',

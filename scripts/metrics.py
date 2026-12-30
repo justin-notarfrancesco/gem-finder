@@ -27,14 +27,18 @@ DISTANCE = 3
 AMENITIES = 5
 # How many libraries and coffee shops earn full credit. Keep in step with
 # enoughVenues in src/score.ts.
-ENOUGH = np.array([2, 5])
+ENOUGH = np.array([1, 5])
 # Overture's lowest confidence for a record to count. Libraries go a little lower,
 # because many real ones fall just short of the usual cutoff.
 CONFIDENCE, LIBRARY_CONFIDENCE = 0.65, 0.6
-# Libraries Overture puts in the wrong town, by normalized name and wrong location.
-# A corrected location counts again. Eagle Rock, MO is 30 miles west of this point
-# in Branson.
-MISPLACED = [("eaglerockbranchlibrary", -93.22367, 36.64318)]
+# Libraries Overture puts in the wrong spot, by normalized name and wrong location.
+# A corrected location counts again.
+MISPLACED = [
+    # In Branson. Eagle Rock, MO is 30 miles west.
+    ("eaglerockbranchlibrary", -93.22367, 36.64318),
+    # Downtown Gatlinburg. The library is at 159 Mills Park Rd, which has its own record.
+    ("annaporterpubliclibrary", -83.51348, 35.71079),
+]
 GROCERS = {"aldi": "ALDI", "lidl": "Lidl"}
 GROCERY_CATEGORIES = (
     "grocery_store",

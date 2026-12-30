@@ -156,8 +156,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
         or similar full-service club. These and Target are straight-line
         distances from the hex center. Libraries and coffee shops are counts
-        within five miles. {enoughVenues[0]} libraries or {enoughVenues[1]}{' '}
-        coffee shops earn full credit, and fewer earn a proportional share.
+        within five miles. One library earns full credit, as do{' '}
+        {enoughVenues[1]} coffee shops, and fewer coffee shops earn a
+        proportional share.
         Terrain measures the standard deviation of elevation in meters inside
         the hex. Stores, clubs and terrain use regional percentiles. Closer
         stores and clubs and hillier terrain score higher. Ties share their average rank.

@@ -22,7 +22,7 @@ export const layerCount = names.length
 export const distanceLayers = 3
 // The next two count venues nearby. These many libraries and coffee shops earn
 // full credit, so a town with enough isn't outscored by a city with dozens.
-export const enoughVenues = [2, 5]
+export const enoughVenues = [1, 5]
 export const countsVenues = (j: number) =>
   j >= distanceLayers && j < distanceLayers + enoughVenues.length
 // The farthest a must-have allows for each distance layer, in miles, until
