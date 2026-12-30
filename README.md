@@ -2,6 +2,27 @@
 
 Gem Finder compares 855,826 H3 resolution 7 cells (mean area 5.28 km²) across US land on Central and Eastern time. All scoring, filtering, place search and ranking run in the browser. No application accounts, API keys or database are needed.
 
+## Making it load fast
+
+The first version downloaded about 69 MB before the map appeared. Now it downloads about 3 MB.
+
+| Live site | Before | After |
+|---|---|---|
+| Desktop | 4.0 s | 0.8 s |
+| Phone, fast 4G | 70 s | 5.1 s |
+| Phone, slow 4G | 385 s | 19 s |
+
+Each time is one run in Chrome on December 29, 2026, until the map was drawn. The phone runs were simulated, with a processor slowed down four times.
+
+- **Send only the opening map.** It needs one finished score per hex. Data for a filter or preference loads the first time it's used.
+- **Work out the shapes.** Hexes follow a regular grid, so the browser gets each hex's ID and calculates its corners instead of downloading them.
+- **Store differences.** Neighboring hexes often have similar values, so each file saves the change from the previous hex. Nothing is rounded.
+- **Split up the details.** Opening a place loads a small file for its group of hexes, not every measurement for the whole map.
+
+The tradeoff is a wait the first time a filter or preference is used. Changing one preference can load up to about 9 MB, which could take nearly a minute on slow 4G. The map keeps its previous settings until the new data arrives.
+
+[Data and method](#data-and-method) describes the files.
+
 ## Run and test
 
 Use Node 24 and npm. The prepared data is already included.
