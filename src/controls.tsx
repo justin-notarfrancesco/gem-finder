@@ -167,7 +167,7 @@ export function FilterCard({
 }
 
 // A Gem score's letter, centered in a box of one size so grades line up. S is
-// a gold tile.
+// in gold.
 export function Grade({ score }: { score: number }) {
   const letter = grade(score)
   return <b className={letter === 'S' ? 'grade gold' : 'grade'}>{letter}</b>

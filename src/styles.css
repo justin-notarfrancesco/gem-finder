@@ -14,8 +14,8 @@
   --accent-line: #8fbfab;
   --gem: #a3245f;
   --gem-tint: #fbeaf0;
-  --gold: #ffcb2e;
-  --gold-ink: #4a3000;
+  --gold: #f7b500;
+  --gold-edge: #a86c00;
   --warn: #934000;
   --water: #d5dfe3;
   --pad: 24px;
@@ -433,19 +433,23 @@ li b {
   font-family: var(--display);
   color: var(--gem);
 }
-/* A band of light across the gold, which sweeps by when a place is pointed at
-   or opened. */
+/* Gold lettering with a band of light across it, which sweeps by when a place is
+   pointed at or opened. The dark edge keeps it readable on white. */
 .gold {
-  border-radius: 0.4em;
-  color: var(--gold-ink);
+  color: transparent;
   background:
-    linear-gradient(115deg, #fff0 40%, #fffbe0e6 50%, #fff0 60%) 65% 0 / 300%
-      100% no-repeat,
-    linear-gradient(160deg, #ffe27a, var(--gold) 45%, #eda90c);
-  box-shadow:
-    inset 0 0 0 1px #b97d0066,
-    inset 0 1px 0 1px #fff6,
-    0 1px 3px #8a5b0040;
+    linear-gradient(115deg, #fff0 42%, #fffbe0 50%, #fff0 58%) 56% 0 / 300% 100%
+      no-repeat,
+    linear-gradient(170deg, #ffd84a 25%, var(--gold) 50%, #d98e00 80%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-stroke: 0.015em var(--gold-edge);
+  filter: drop-shadow(0 0.04em 0 var(--gold-edge));
+  font-weight: 850;
+}
+/* Scaled rather than set larger, so it stays centered with the other grades. */
+.grade.gold {
+  transform: scale(1.3);
 }
 li button:hover .gold,
 .scoreline .gold,
@@ -640,8 +644,7 @@ li svg {
   border-radius: 3px;
 }
 .grades .gold {
-  display: block;
-  margin: 0 2px;
+  font-size: 1.15em;
 }
 .credit {
   bottom: 0;
