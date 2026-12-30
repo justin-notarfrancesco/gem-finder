@@ -20,6 +20,11 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
+// The next two count venues nearby. These many libraries and coffee shops earn
+// full credit, so a town with enough isn't outscored by a city with dozens.
+export const enoughVenues = [2, 5]
+export const countsVenues = (j: number) =>
+  j >= distanceLayers && j < distanceLayers + enoughVenues.length
 // The farthest a must-have allows for each distance layer, in miles, until
 // someone picks their own limit.
 export const needMiles = [10, 10, 25]
@@ -78,7 +83,7 @@ export function belowMinimum(
 ) {
   if (!p.on || !p.required) return false
   if (j < distanceLayers) return value < floors[j][needWithin(p, j)]
-  if (j === livelyLayer) return value <= 0
+  if (j === livelyLayer || countsVenues(j)) return value <= 0
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
   return p.walkMinimum === undefined
@@ -91,6 +96,7 @@ export function needCutoffs(raw: Float32Array, values: Float32Array) {
   return names.map((_, j) => {
     if (j < distanceLayers) return needMiles[j]
     if (j === livelyLayer) return townMiles
+    if (countsVenues(j)) return 1
     let cutoff = Infinity
     for (let k = j; k < raw.length; k += layerCount) {
       if (values[k] < 0.5) continue

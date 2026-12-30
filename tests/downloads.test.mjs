@@ -165,7 +165,7 @@ test('Top 25 entries go by their lively downtown, and big cities keep their name
   const { cities } = JSON.parse(read('data', 'labels.json'))
   const entries = (key) => g.presets.find((p) => p.key === key).places
   const titles = entries('town').map((p) => cities[p.downtown]?.join(', '))
-  for (const name of ['Black Mountain, NC', 'Ithaca, NY', 'Lambertville, NJ'])
+  for (const name of ['Black Mountain, NC', 'Ithaca, NY', 'Jim Thorpe, PA'])
     assert.ok(titles.includes(name), name)
   const boston = entries('metroburb').find(
     ({ i }) => cities[city[i] & 0x7fff]?.join(', ') === 'Boston, MA',

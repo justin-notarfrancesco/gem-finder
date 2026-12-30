@@ -25,6 +25,9 @@ LAYERS = [
 # venues within five miles.
 DISTANCE = 3
 AMENITIES = 5
+# How many libraries and coffee shops earn full credit. Keep in step with
+# enoughVenues in src/score.ts.
+ENOUGH = np.array([2, 5])
 GROCERS = {"aldi": "ALDI", "lidl": "Lidl"}
 GROCERY_CATEGORIES = (
     "grocery_store",
@@ -276,10 +279,11 @@ def export(terrain=None):
     raw = np.vstack([regional, walk["raw"], town["raw"], hiking["raw"]])
     # Preserve EPA's fixed scale across regions. Missing values (-1) score zero.
     walk_score = np.maximum(0, (walk["raw"] - 1) / 19)
-    ranks = [rank(x, j < DISTANCE) for j, x in enumerate(regional)]
-    scores = np.vstack([*ranks, walk_score, town["raw"] / 100, hiking["raw"] / 100])
     counts = slice(DISTANCE, AMENITIES)
-    scores[counts][raw[counts] == 0] = 0
+    venues = np.minimum(1, regional[counts] / ENOUGH[:, None])
+    near = [rank(x, True) for x in regional[:DISTANCE]]
+    hills = rank(regional[AMENITIES])
+    scores = np.vstack([*near, venues, hills, walk_score, town["raw"] / 100, hiking["raw"] / 100])
     assert np.isfinite(scores).all() and scores.max() <= 1 and scores.min() >= 0
     for name, arr in [("raw.bin", raw), ("metrics.bin", scores)]:
         (OUT / name).write_bytes(

@@ -38,6 +38,7 @@ import {
   townMiles,
   displayOrder,
   distanceLayers,
+  enoughVenues,
   names,
   needCutoffs,
   needFloors,
@@ -110,16 +111,16 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(
     ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0, 0],
-    ...[1, 1, 1, 0.49, 1, 1, 1, 1, 1],
+    ...[1, 1, 1, 1, 1, 0.49, 1, 1, 1],
   )
   const p = defaults()
   assert.equal(calculate(floors, sample, p).scores[0], 50)
-  p[3].required = true
-  p[3].weight = 0
+  p[terrainLayer].required = true
+  p[terrainLayer].weight = 0
   const r = calculate(floors, sample, p)
   assert.deepEqual(r.top, [0])
   assert.equal(r.scores[1], -1)
-  p[3].on = false
+  p[terrainLayer].on = false
   assert.equal(calculate(floors, sample, p).count, 2)
   p.forEach((o) => (o.weight = 0))
   assert.equal(calculate(floors, sample, p).count, 0)
@@ -190,6 +191,21 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
       if (raw[k] < 0) assert.equal(values[k], 0)
     }
   }
+})
+test('libraries and coffee shops level off, and a must-have needs just one', () => {
+  enoughVenues.forEach((enough, k) => {
+    const j = distanceLayers + k
+    let some = 0
+    for (let i = j; i < raw.length; i += layerCount) {
+      if (Math.abs(values[i] - Math.min(1, raw[i] / enough)) > 1e-6)
+        assert.fail(`layer ${j} at ${i}`)
+      if (raw[i] >= 1) some++
+    }
+    const p = defaults()
+    p[j].required = true
+    assert.equal(calculate(floors, values, p).count, some)
+    assert.equal(needCutoffs(raw, values)[j], 1)
+  })
 })
 test('Top 25 and rounded points agree with independent totals on real data', () => {
   const p = defaults()

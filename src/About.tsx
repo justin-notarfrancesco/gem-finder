@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { epaMinimum, groupMiles, needMiles, townMiles } from './score'
+import { enoughVenues, epaMinimum, groupMiles, needMiles, townMiles } from './score'
 
 function Author() {
   return (
@@ -37,8 +37,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         {epaMinimum} out of 20 (about 50.1 out of 100). For Value grocers,
         Target and Athletic clubs you choose the distance, starting at{' '}
         {needMiles[0]}, {needMiles[1]} and {needMiles[2]} miles. Lively small
-        town needs one within {townMiles} miles. The others must rank at or
-        above the regional median. Off removes a preference from the score.
+        town needs one within {townMiles} miles, and Libraries and Coffee shops
+        need at least one within five. The others must rank at or above the
+        regional median. Off removes a preference from the score.
       </p>
       <h3>Top 25</h3>
       <p>
@@ -155,10 +156,11 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Lidl. Athletic clubs measures miles to the nearest Life Time, Equinox
         or similar full-service club. These and Target are straight-line
         distances from the hex center. Libraries and coffee shops are counts
-        within five miles. Terrain measures the standard deviation of
-        elevation in meters inside the hex. These six layers use regional
-        percentiles. Closer stores and clubs, more amenities and hillier
-        terrain score higher. Ties share their average rank.
+        within five miles. {enoughVenues[0]} libraries or {enoughVenues[1]}{' '}
+        coffee shops earn full credit, and fewer earn a proportional share.
+        Terrain measures the standard deviation of elevation in meters inside
+        the hex. Stores, clubs and terrain use regional percentiles. Closer
+        stores and clubs and hillier terrain score higher. Ties share their average rank.
       </p>
       <p>
         The{' '}
