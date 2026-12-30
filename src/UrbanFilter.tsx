@@ -11,7 +11,7 @@ const populationOptions = [100000, 250000, 500000, 1000000].map(
   (value) => [value, populationLabel(value)] as const,
 )
 const modes = [
-  ['off', 'None'],
+  ['off', 'Any'],
   ['population', 'By size'],
   ['cities', 'By name'],
 ] as const
@@ -64,7 +64,7 @@ export default function UrbanFilter({
     mode === 'population'
       ? populationLabel(threshold)
       : mode === 'off' || !cities.length
-        ? 'None'
+        ? 'Any'
         : cities.length === 1
           ? g.cities[cities[0]].join(', ')
           : cities.length + ' cities'
@@ -74,7 +74,7 @@ export default function UrbanFilter({
   return (
     <FilterCard
       icon={Building2}
-      title="Avoid cities"
+      title="City size and distance"
       summary={summary}
       impact={impact}
       active={active}
@@ -171,7 +171,7 @@ export default function UrbanFilter({
         {!active
           ? mode === 'cities'
             ? 'Add the cities you want to stay away from.'
-            : 'Hide cities and their suburbs from the map.'
+            : 'Hide cities above a size you pick, or by name, along with their suburbs.'
           : distance === 'whole'
             ? 'Hides each city and all of its suburbs, even across state lines.'
             : `Hides each city and its suburbs within ${distance} miles, even across state lines.`}

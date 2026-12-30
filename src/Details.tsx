@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Bookmark,
   ChevronDown,
@@ -25,6 +25,7 @@ import {
   type Grid,
 } from './data'
 import { cellHex } from './geometry'
+import { detailsWith, spotCounts, spotKinds, type Lively } from './lively'
 import type { Settings } from './plan'
 import { descriptions } from './Preferences'
 import { reasons } from './reasons'
@@ -62,6 +63,8 @@ type HexProps = {
   excludedUrban: boolean
   // The settings the map is showing.
   settings: Settings
+  // Scores under someone's own town limits, if any.
+  lively?: Lively
   g: Grid
   i: number
   result: Result
@@ -82,7 +85,12 @@ export default function Detail({
   close: () => void
 }) {
   const { g, i } = hex
-  const { details, failed, retry } = useDetails(g, i)
+  const { details: loaded, failed, retry } = useDetails(g, i)
+  const { lively } = hex
+  const details = useMemo(
+    () => loaded && detailsWith(loaded, i - (i % g.chunk), lively),
+    [loaded, i, g, lively],
+  )
   const shared = place >= 0 && place !== g.city[i]
   const score = hex.result.scores[i]
   const title = shared
@@ -293,6 +301,7 @@ function Facts({
             water,
             quiet,
             climate,
+            town: settings.town,
           },
           row,
         )
@@ -384,13 +393,27 @@ function Facts({
             Lively small town
           </span>
           <strong>
-            {town ? `${town.miles.toFixed(1)} mi` : `None in ${townMiles} mi`}
+            {town ? `${town.miles.toFixed(1)} mi` : `None in ${settings.prefs[livelyLayer].on ? settings.town.miles : townMiles} mi`}
           </strong>
         </div>
         {town && (
-          <p>
-            {town.name}, with {town.venues} independent spots around its center
-          </p>
+          <>
+            <p>
+              {town.name}, with {town.venues} independent spots around its
+              center and {town.people.toLocaleString('en-US')} people within 7
+              miles
+            </p>
+            <ul className="spots">
+              {spotCounts(d.smallTowns.file.kinds, town.counts)
+                .filter(({ spots }) => spots)
+                .sort((a, b) => b.spots - a.spots)
+                .map(({ key, spots }) => (
+                  <li key={key}>
+                    {spotKinds[key][0]} <b>{spots}</b>
+                  </li>
+                ))}
+            </ul>
+          </>
         )}
       </div>
       <div className="walk-score proximity-detail">

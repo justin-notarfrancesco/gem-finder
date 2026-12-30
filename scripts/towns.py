@@ -37,6 +37,7 @@ REACH = max(FADES)
 # on where the grid happens to fall.
 FULL_CREDIT = 1
 NONE = 65535
+CURVE = 1000
 
 KIND = {
     "books": "books",
@@ -157,7 +158,7 @@ def fade(away):
 
 def towns():
     xy, xyz, kinds = independents()
-    codes = np.unique(kinds, return_inverse=True)[1]
+    kind_names, codes = np.unique(kinds, return_inverse=True)
     cafe = kinds == "café"
     tree = cKDTree(xyz)
     sizes, counted, qualifies = [], [], []
@@ -185,8 +186,12 @@ def towns():
         parts = [np.mean(share, axis=0), rankdata(venues)]
         strength[ok] += np.mean(parts, axis=0) / ok.sum()
     strength /= len(CENTERS)
-    # Report venues within the widest radius.
+    # Report venues within the widest radius, in all and by kind.
     size = sizes[-1]
+    around = tree.query_ball_point(xyz[center], chord(CENTERS[-1][0]))
+    by_kind = np.array(
+        [np.bincount(codes[i], minlength=len(kind_names)) for i in around]
+    )
 
     grid = np.load(CACHE / "grid.npz")
     hexes = sphere(grid["xy"])
@@ -205,6 +210,11 @@ def towns():
             score[i], best[i] = value[k], options[k]
     # Average the score itself with its percentile among hexes in reach of a town.
     reached = score > 0
+    # The same conversion at evenly spaced values, so the app can score a hex by
+    # another town when someone's settings rule out its best one.
+    steps = np.linspace(0, 1, CURVE + 1)
+    ordered = np.sort(score[reached])
+    curve = (steps + np.searchsorted(ordered, steps, "right") / len(ordered)) / 2
     score[reached] = (score[reached] + rankdata(score[reached]) / reached.sum()) / 2
 
     # Name each center after the place its hex is in, or else the nearest Census place.
@@ -236,9 +246,30 @@ def towns():
     (OUT / "small-towns.bin").write_bytes(
         gzip.compress(columns.tobytes(), compresslevel=6, mtime=0)
     )
+    # Towns the app can choose between: every one above in the same order, then the
+    # strongest center in each other place, which counts only if its neighbors don't.
+    strongest = {}
+    for k in np.argsort(-strength, kind="stable"):
+        strongest.setdefault(int(named[k]), k)
+    known = {int(named[k]) for k in used}
+    rest = sorted(k for place, k in strongest.items() if place not in known)
     (OUT / "small-towns.json").write_text(
         json.dumps(
-            [[*labels[named[k]], int(size[center[k]])] for k in used],
+            dict(
+                kinds=kind_names.tolist(),
+                curve=curve.round(5).tolist(),
+                towns=[
+                    [
+                        *labels[named[k]],
+                        int(size[center[k]]),
+                        int(people[k]),
+                        by_kind[k].tolist(),
+                        *xy[center[k]].round(4).tolist(),
+                        round(float(strength[k]), 5),
+                    ]
+                    for k in [*used, *rest]
+                ],
+            ),
             separators=(",", ":"),
             ensure_ascii=False,
         )

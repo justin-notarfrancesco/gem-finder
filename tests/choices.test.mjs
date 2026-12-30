@@ -41,6 +41,8 @@ function busy() {
   c.water = { enabled: true, miles: 3, acres: 1000, types: ['great', 'inland'] }
   c.quiet = { enabled: true, people: 400 }
   c.climate = { avoid: ['seas', 'heat'], from: 'elevated' }
+  c.prefs[7].on = true
+  c.town = { people: 40000, miles: 9, spots: 25, kinds: ['books', 'cafes'] }
   return c
 }
 
@@ -52,7 +54,7 @@ test('a link restores every setting, and the starting setup needs none', () => {
   assert.equal(back.prefs[0].miles, 4)
   assert.equal(back.prefs[6].walkMinimum, 62.5)
   assert.equal(back.prefs[8].weight, topWeight)
-  for (const key of ['states', 'urban', 'airport', 'water', 'quiet', 'climate'])
+  for (const key of ['states', 'urban', 'airport', 'water', 'quiet', 'climate', 'town'])
     assert.deepEqual(back[key], c[key], key)
   for (const { key, settings } of presets)
     assert.equal(
@@ -62,7 +64,7 @@ test('a link restores every setting, and the starting setup needs none', () => {
 })
 test('a broken link falls back to safe settings', () => {
   const q = new URLSearchParams(
-    'rank=zzz&within=0.999.x&walk=-4&states=ZZ.VT&avoid=Nowhere, XX&airport=9999&water=lava&people=NaN&risks=dragons',
+    'rank=zzz&within=0.999.x&walk=-4&states=ZZ.VT&avoid=Nowhere, XX&airport=9999&water=lava&people=NaN&risks=dragons&town=1.99.x&has=lava',
   )
   assert.deepEqual(decode(q, cities, states), {
     ...startingChoices(),
@@ -71,6 +73,12 @@ test('a broken link falls back to safe settings', () => {
     ),
     states: ['VT'],
   })
+})
+test('town limits end a preset only while the lively layer is on', () => {
+  const town = { ...startingChoices().town, miles: 5 }
+  const mountain = presets.find((p) => p.key === 'town').settings()
+  assert.equal(activePreset({ ...mountain, town }), undefined)
+  assert.equal(activePreset({ ...startingChoices(), town }).key, 'metroburb')
 })
 test('custom starts with nothing on and no filters, and survives a link', () => {
   const c = trip(blankChoices())

@@ -23,6 +23,7 @@ import {
 } from '../src/score.ts'
 import { impactOf } from '../src/impact.ts'
 import { climateDefaults } from '../src/climate.ts'
+import { townDefaults } from '../src/lively.ts'
 import { quietDefaults, quietMask } from '../src/towns.ts'
 import { urbanDefaults } from '../src/urban.ts'
 import { waterDefaults } from '../src/water.ts'
@@ -58,6 +59,7 @@ const settings = (change = {}) => ({
   water: waterDefaults(),
   quiet: quietDefaults(),
   climate: climateDefaults(),
+  town: townDefaults(),
   ...change,
 })
 
@@ -216,6 +218,9 @@ test('deferred filter files match their sources', () => {
   )
   same(packed('airport')[0], u16(source('airports.bin'), 0), 'airport')
   same(packed('density')[0], u16(source('small-towns.bin'), 2), 'density')
+  packed('towns').forEach((column, j) =>
+    same(column, u16(source('small-towns.bin'), j), 'towns ' + j),
+  )
   const climate = source('climate.bin')
   ;['seas', 'flash', 'heat'].forEach((name, j) =>
     same(packed('climate-' + name)[0], new Uint8Array(climate, j * n, n), name),

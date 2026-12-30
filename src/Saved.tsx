@@ -6,6 +6,7 @@ import { county, label, loadDetails, type Details, type Grid } from './data'
 import { phrase } from './Details'
 import { Grade } from './controls'
 import Dialog from './Dialog'
+import { detailsWith, type Lively } from './lively'
 import { displayOrder, names, type Preference, type Result } from './score'
 import { densityAt } from './towns'
 import { closestShore, waterDefaults } from './water'
@@ -22,6 +23,8 @@ type Props = {
   g: Grid
   result: Result
   prefs: Preference[]
+  // Scores under someone's own town limits, if any.
+  lively?: Lively
   saved: number[]
   selected: number
   choose: (i: number) => void
@@ -105,6 +108,7 @@ function Compare({
   g,
   result,
   prefs,
+  lively,
   picked,
   close,
 }: Props & { picked: number[]; close: () => void }) {
@@ -114,7 +118,13 @@ function Compare({
     viewed('/compare')
     let current = true
     Promise.all(picked.map((i) => loadDetails(Math.floor(i / g.chunk)))).then(
-      (d) => current && setDetails(d),
+      (list) =>
+        current &&
+        setDetails(
+          list.map((d, k) =>
+            detailsWith(d, picked[k] - (picked[k] % g.chunk), lively),
+          ),
+        ),
       () => current && setFailed(true),
     )
     return () => {

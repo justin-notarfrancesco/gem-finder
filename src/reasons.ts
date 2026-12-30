@@ -25,6 +25,7 @@ import {
 } from './climate.ts'
 import { closestShore, type WaterData, type WaterSettings } from './water.ts'
 import { densityAt, type QuietSettings, type SmallTowns } from './towns.ts'
+import { isStandard, type TownSettings } from './lively.ts'
 import type { UrbanSettings } from './urban.ts'
 
 type Data = {
@@ -49,6 +50,7 @@ export type Filters = {
   water: WaterSettings
   quiet: QuietSettings
   climate: ClimateSettings
+  town?: TownSettings
 }
 export type Reason = { title: string; text: string }
 
@@ -58,12 +60,15 @@ function needMiss(
   j: number,
   p: Preference,
   cutoff: number,
+  town?: TownSettings,
 ) {
   if (raw < 0 && j >= distanceLayers) return 'No data here, and you need it.'
   if (j < distanceLayers)
     return `The nearest is ${raw < 0 ? 'over 100 mi' : rawText(raw, j)} away. You need one within ${needWithin(p, j)} mi.`
   if (j === livelyLayer)
-    return `None within ${townMiles} mi, and you need one.`
+    return town && !isStandard(town)
+      ? `None that fits your limits within ${town.miles} mi, and you need one.`
+      : `None within ${townMiles} mi, and you need one.`
   if (j === walkabilityLayer)
     return `Scores ${walkPoints(value).toFixed(1)} out of 100. You need at least ${walkCutoff(p)}.`
   if (j === hikingLayer)
@@ -81,7 +86,7 @@ export function reasons(d: Data, f: Filters, i: number): Reason[] {
   if (f.hiddenState) add('States', `${f.hiddenState} isn’t one of the states you picked.`)
   if (f.nearAvoidedCity)
     add(
-      'Avoid cities',
+      'City size and distance',
       f.urban.distance === 'whole'
         ? 'In a city you avoid or its suburbs.'
         : `In a city you avoid or its suburbs within ${f.urban.distance} mi.`,
@@ -120,7 +125,10 @@ export function reasons(d: Data, f: Filters, i: number): Reason[] {
   for (const j of displayOrder) {
     const k = i * layerCount + j
     if (belowMinimum(d.values[k], f.floors, j, f.prefs[j]))
-      add(names[j], needMiss(d.raw[k], d.values[k], j, f.prefs[j], f.cutoffs[j]))
+      add(
+        names[j],
+        needMiss(d.raw[k], d.values[k], j, f.prefs[j], f.cutoffs[j], f.town),
+      )
   }
   return list
 }

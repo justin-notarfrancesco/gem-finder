@@ -4,7 +4,7 @@ import { buildGeometry, cellNumber, origin } from './geometry'
 import { decodeWater, type WaterData, type WaterDistances } from './water'
 import type { UrbanArea, UrbanIndex } from './urban'
 import { decodeClimate, type Climate } from './climate'
-import { decodeTowns, type SmallTowns } from './towns'
+import { decodeTowns, type SmallTowns, type TownFile } from './towns'
 import {
   layerCount,
   setsApart,
@@ -59,13 +59,15 @@ export type Grid = Manifest & {
   urban?: UrbanIndex
   airportTenths?: Uint32Array
   density?: Uint32Array
+  // The town behind each hex's lively score, for scoring by other settings.
+  lively?: { index: Uint32Array; tenths: Uint32Array; file: TownFile }
   water: WaterDistances
   climate: Record<keyof Climate, Uint32Array>
   locations?: Float32Array
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-12', init)
+  const r = await fetch('/data/' + name + '?v=towns-13', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -174,6 +176,14 @@ async function urbanIndex(n: number): Promise<UrbanIndex> {
 // Fetch one file and put its data where the scoring and filters look for it.
 async function fetchColumn(g: Grid, file: ColumnFile) {
   if (file === 'urban') g.urban = await urbanIndex(g.n)
+  else if (file === 'towns') {
+    const [[index, tenths], names] = await Promise.all([
+      columns(file),
+      loadNames('small-towns.json') as Promise<TownFile>,
+    ])
+    if (index.length !== g.n) throw Error('Small towns mismatch')
+    g.lively = { index, tenths, file: names }
+  }
   else {
     const [column] = await columns(file)
     if (column.length !== g.n) throw Error(file + ' mismatch')
@@ -367,6 +377,8 @@ export function nearbyNames(g: Grid, { i, nearby }: Place) {
 // only while the list is open.
 export function useApart(
   g: Grid,
+  // Scores by hex and layer, under the current settings.
+  values: Float32Array,
   places: Place[],
   prefs: Preference[],
   readyMade: Apart[] | undefined,
@@ -377,11 +389,11 @@ export function useApart(
     if (readyMade || scored) return readyMade
     return setsApart(
       places.map(({ i }) =>
-        g.values.subarray(i * layerCount, (i + 1) * layerCount),
+        values.subarray(i * layerCount, (i + 1) * layerCount),
       ),
       prefs,
     )
-  }, [g, places, prefs, readyMade, scored])
+  }, [values, places, prefs, readyMade, scored])
   const [loaded, setLoaded] = useState<{ places: Place[]; apart: Apart[] }>()
   useEffect(() => {
     if (known || !open) return

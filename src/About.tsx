@@ -57,7 +57,7 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         still count nearby amenities across state lines.
       </p>
       <p>
-        Avoid cities hides cities and nearby hexes in their Census urban
+        City size and distance hides cities and nearby hexes in their Census urban
         areas, including suburbs across state lines. The distance runs from
         each hex center to the nearest city limit. All suburbs includes every
         hex that touches the urban area. By size uses 2020 Census urban area
@@ -112,6 +112,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         its population and how many in all. That keeps tiny towns with a few
         shops below real hubs. Places within a mile of the center get full credit, which fades to
         zero {townMiles} miles away.
+        Under What counts as lively you can narrow which towns count by
+        population, distance, number of spots or kinds of spot. That can only
+        lower a place’s score, never raise it.
         Details name the town that gives a hex its best score, which may not
         be the nearest. Mapping is uneven, so some lively towns are missing,
         and gaps of a point or so mean little.

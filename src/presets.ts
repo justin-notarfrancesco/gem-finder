@@ -10,6 +10,7 @@ import {
   walkabilityLayer,
   type Preference,
 } from './score.ts'
+import { isStandard, type TownSettings } from './lively.ts'
 import { quietDefaults, type QuietSettings } from './towns.ts'
 
 export type PresetKey = 'metroburb' | 'town' | 'city' | 'trails' | 'suburb'
@@ -100,7 +101,14 @@ export const custom = {
 export type StartKey = PresetKey | typeof custom.key
 export const starts = [...presets, custom]
 
-export function activePreset({ prefs, airport, quiet }: PresetSettings) {
+export function activePreset({
+  prefs,
+  airport,
+  quiet,
+  town,
+}: PresetSettings & { town?: TownSettings }) {
+  // Presets that use the lively layer use it as it comes.
+  if (town && prefs[livelyLayer].on && !isStandard(town)) return undefined
   return presets.find(({ settings }) => {
     const s = settings()
     return (

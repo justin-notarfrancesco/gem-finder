@@ -5,17 +5,26 @@ import {
   type ClimateSettings,
 } from './climate.ts'
 import type { FilterKey } from './impact.ts'
-import type { Settings } from './plan.ts'
+import {
+  fewestSpots,
+  mostResidents,
+  spotKeys,
+  townDefaults,
+  type TownSettings,
+} from './lively.ts'
+import { narrowsTowns, type Settings } from './plan.ts'
 import {
   airportDefaults,
   baseWeight,
   defaults,
   distanceLayers,
   farthestNeed,
+  livelyLayer,
   names,
   needMiles,
   needWithin,
   topWeight,
+  townMiles,
   walkabilityLayer,
   walkCutoff,
   type Preference,
@@ -39,6 +48,7 @@ export type Choices = {
   water: WaterSettings
   quiet: QuietSettings
   climate: ClimateSettings
+  town: TownSettings
 }
 export const startingChoices = (): Choices => ({
   prefs: defaults(),
@@ -48,6 +58,7 @@ export const startingChoices = (): Choices => ({
   water: waterDefaults(),
   quiet: quietDefaults(),
   climate: climateDefaults(),
+  town: townDefaults(),
 })
 
 export const blankChoices = (): Choices => ({
@@ -86,7 +97,9 @@ export function activeFilters(
         ? ` within ${needWithin(p, j)} mi`
         : j === walkabilityLayer
           ? ` ${walkCutoff(p)}+`
-          : ''
+          : j === livelyLayer && narrowsTowns(c)
+            ? ' within your limits'
+            : ''
     list.push({
       key: `need-${j}`,
       label: `Must have: ${names[j].toLowerCase().replace('target', 'Target')}${limit}`,
@@ -168,6 +181,11 @@ export function encode(c: Choices, cities: City[]) {
   const walk = c.prefs[walkabilityLayer]
   if (walk.on && walk.required && walk.walkMinimum !== undefined)
     q.set('walk', String(walk.walkMinimum))
+  if (narrowsTowns(c)) {
+    const { people, miles, spots, kinds } = c.town
+    q.set('town', [people, miles, spots].join('.'))
+    if (kinds.length) q.set('has', kinds.join('.'))
+  }
   if (c.states.length) q.set('states', c.states.join('.'))
   const { mode, threshold, distance } = c.urban
   if (mode === 'population') q.set('avoid', String(threshold))
@@ -215,6 +233,15 @@ export function decode(q: URLSearchParams, cities: City[], all: string[]) {
       c.prefs[j].miles = miles
   })
   c.prefs[walkabilityLayer].walkMinimum = number('walk', 0.1, 100)
+  const [size, miles, spots] = list('town').map(Number)
+  const within = (v: number, min: number, max: number, fallback: number) =>
+    Number.isInteger(v) && v >= min && v <= max ? v : fallback
+  c.town = {
+    people: within(size || NaN, 5000, mostResidents, mostResidents),
+    miles: within(miles, 1, townMiles, townMiles),
+    spots: within(spots, fewestSpots, 100, fewestSpots),
+    kinds: spotKeys.filter((key) => list('has').includes(key)),
+  }
   c.states = all.filter((code) => list('states').includes(code))
   const avoid = q.get('avoid')
   if (avoid) {

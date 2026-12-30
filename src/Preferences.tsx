@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Apple,
   BookOpen,
@@ -73,12 +73,15 @@ export default function PreferenceRow({
   cutoff,
   impact,
   change,
+  children,
 }: {
   j: number
   p: Preference
   cutoff: number
   impact?: Impact[`need-${number}`]
   change: (v: Partial<Preference>) => void
+  // More settings, shown while the layer is on.
+  children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const Icon = icons[j]
@@ -167,6 +170,7 @@ export default function PreferenceRow({
           <ImpactNote impact={impact} />
         </div>
       )}
+      {p.on && children}
     </div>
   )
 }

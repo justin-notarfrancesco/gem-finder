@@ -53,8 +53,9 @@ import {
 import Detail, { urlDelay } from './Details'
 import { cellHex } from './geometry'
 import { impactOf } from './impact'
+import { rescore, townDefaults, withLively } from './lively'
 import MapView, { type Target } from './MapView'
-import { plan } from './plan'
+import { narrowsTowns, plan } from './plan'
 import PreferenceRow from './Preferences'
 import {
   activePreset,
@@ -71,6 +72,7 @@ import {
   calculate,
   hide,
   layerGroups,
+  livelyLayer,
   names,
   stateMask,
   topPlaces,
@@ -78,6 +80,7 @@ import {
   type Preference,
 } from './score'
 import StateFilter, { stateNames } from './StateFilter'
+import TownFilter from './TownFilter'
 import { quietMask } from './towns'
 import { exclusions } from './urban'
 import UrbanFilter from './UrbanFilter'
@@ -169,7 +172,7 @@ function App({ g }: { g: Grid }) {
     },
   })
 
-  const { prefs, urban, airport, water, quiet, climate } = choices
+  const { prefs, urban, airport, water, quiet, climate, town } = choices
   function update(next: (c: Choices) => Choices) {
     performance.mark('filter-input')
     setChoices(next)
@@ -190,6 +193,7 @@ function App({ g }: { g: Grid }) {
     return {
       ...base,
       ...next,
+      town: townDefaults(),
       // Keep chosen limits for the next time they are must-haves.
       prefs: next.prefs.map((p, j) => ({
         ...p,
@@ -243,14 +247,28 @@ function App({ g }: { g: Grid }) {
     drawn.quiet,
     drawn.climate,
   ])
+  // Someone's own town limits rescore that layer. New layers can arrive with any
+  // change to the settings, so the copy is made again each time.
+  const narrowed = narrowsTowns(drawn)
+  const lively = useMemo(
+    () =>
+      narrowed && g.lively
+        ? rescore(g.values, g.xy, g.lively, g.lively.file, drawn.town)
+        : undefined,
+    [g, narrowed, drawn.town],
+  )
+  const values = useMemo(
+    () => withLively(g.values, lively),
+    [g, lively, drawn.prefs],
+  )
   const result = useMemo(
     () =>
       finished
         ? g.results[finished]!
         : scored
           ? hide(g.scores!, g.results.metroburb!.total, filtered)
-          : calculate(g.floors, g.values, drawn.prefs, filtered),
-    [g, finished, scored, drawn.prefs, filtered],
+          : calculate(g.floors, values, drawn.prefs, filtered),
+    [g, values, finished, scored, drawn.prefs, filtered],
   )
   const readyMade = g.presets.find((p) => p.key === finished)
   const places = useMemo(
@@ -259,6 +277,7 @@ function App({ g }: { g: Grid }) {
   )
   const apart = useApart(
     g,
+    values,
     places,
     drawn.prefs,
     readyMade?.apart,
@@ -266,8 +285,8 @@ function App({ g }: { g: Grid }) {
     tab === 'top',
   )
   const impact = useMemo(
-    () => readyMade?.impact ?? impactOf(g, drawn),
-    [g, readyMade, drawn],
+    () => readyMade?.impact ?? impactOf({ ...g, values }, drawn),
+    [g, values, readyMade, drawn],
   )
   const active = activeFilters(choices, g.cities, stateNames)
   // The filters most worth loosening when nothing is left.
@@ -475,10 +494,14 @@ function App({ g }: { g: Grid }) {
                   key={j}
                   j={j}
                   p={prefs[j]}
-                  cutoff={g.cutoffs[j]}
+                  cutoff={j === livelyLayer ? town.miles : g.cutoffs[j]}
                   impact={impact[`need-${j}`]}
                   change={(v) => change(j, v)}
-                />
+                >
+                  {j === livelyLayer && (
+                    <TownFilter settings={town} update={set('town')} />
+                  )}
+                </PreferenceRow>
               ))}
             </section>
           ))}
@@ -574,6 +597,7 @@ function App({ g }: { g: Grid }) {
             g={g}
             result={result}
             prefs={drawn.prefs}
+            lively={lively}
             saved={saved}
             selected={selected}
             choose={(i) => choose(i, true)}
@@ -636,6 +660,7 @@ function App({ g }: { g: Grid }) {
             excludedState={!!stateFlags?.[selected]}
             excludedUrban={!!((mask?.[selected] ?? 0) & 2)}
             settings={drawn}
+            lively={lively}
             place={place}
             entry={places.find((p) => p.i === selected)}
             g={g}

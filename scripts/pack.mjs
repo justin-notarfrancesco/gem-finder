@@ -80,7 +80,7 @@ const climate = [0, 1, 2].map((j) => new Uint8Array(climateBytes, j * n, n))
 // Of any within a group's reach of each other, only the liveliest counts.
 const { cities } = json('labels.json')
 const placeIndex = new Map(cities.map((c, j) => [c.join(), j]))
-const centers = json('small-towns.json')
+const { towns: centers } = json('small-towns.json')
 const nearest = new Map()
 for (let i = 0; i < n; i++) {
   const at = nearest.get(towns[0][i])
@@ -94,7 +94,7 @@ for (const k of busiest) {
   const [name, state] = centers[k]
   const i = nearest.get(k)
   // Outshone by another center close by, so no hex here marks where it is.
-  if (towns[1][i] > 10) continue
+  if (i === undefined || towns[1][i] > 10) continue
   const home = city[i] === 0xffff ? -1 : city[i] & 0x7fff
   const place =
     cities[home]?.join() === `${name},${state}`
@@ -192,6 +192,8 @@ saveJson('grid.json', {
 
 save('airport.bin', encodeColumns([airportTenths]))
 save('density.bin', encodeColumns([towns[2]]))
+// The town behind each hex's lively score and how far it is, in tenths of a mile.
+save('towns.bin', encodeColumns([towns[0], towns[1]]))
 ;['ocean', 'great', 1000, 5000, 10000, 'sound'].forEach((name, j) =>
   save(`shore-${name}.bin`, encodeColumns([water[2 * j]])),
 )

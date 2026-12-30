@@ -2,11 +2,13 @@ import { activePreset, presets, type PresetKey } from './presets.ts'
 import {
   baseWeight,
   layerCount,
+  livelyLayer,
   startsOff,
   type airportDefaults,
   type Preference,
 } from './score.ts'
 import { riskKeys, type ClimateSettings, type RiskKey } from './climate.ts'
+import { isStandard, type TownSettings } from './lively.ts'
 import type { QuietSettings } from './towns.ts'
 import type { UrbanSettings } from './urban.ts'
 import type { LakeSize, WaterSettings } from './water.ts'
@@ -19,6 +21,7 @@ export type Settings = {
   water: WaterSettings
   quiet: QuietSettings
   climate: ClimateSettings
+  town: TownSettings
 }
 export type ColumnFile =
   | 'scores'
@@ -27,6 +30,7 @@ export type ColumnFile =
   | 'urban'
   | 'airport'
   | 'density'
+  | 'towns'
   | `shore-${'ocean' | 'great' | 'sound' | LakeSize}`
   | `climate-${RiskKey}`
 
@@ -37,6 +41,10 @@ export type Plan = {
   scored: boolean
   files: ColumnFile[]
 }
+
+// Whether the lively layer is on with someone's own limits.
+export const narrowsTowns = ({ prefs, town }: Pick<Settings, 'prefs' | 'town'>) =>
+  prefs[livelyLayer].on && !isStandard(town)
 
 // Which downloads the current settings need before the map can show them.
 export function plan(s: Settings): Plan {
@@ -52,7 +60,7 @@ export function plan(s: Settings): Plan {
       files.push(`shore-${type === 'inland' ? water.acres : type}`)
   for (const key of riskKeys)
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
-  const preset = activePreset({ prefs, airport, quiet })?.key
+  const preset = activePreset({ prefs, airport, quiet, town: s.town })?.key
   const scored = prefs.every(
     (p, j) =>
       !p.required &&
@@ -72,5 +80,6 @@ export function plan(s: Settings): Plan {
   else
     for (let j = 0; j < layerCount; j++)
       if (prefs[j].on) files.push(`layer-${j}`)
+  if (narrowsTowns(s)) files.push('towns')
   return { scored, files }
 }

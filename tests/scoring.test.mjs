@@ -19,6 +19,13 @@ import {
   riskLevel,
 } from '../src/climate.ts'
 import { activePreset, presets } from '../src/presets.ts'
+import {
+  detailsWith,
+  rescore,
+  spotCounts,
+  townDefaults,
+  withLively,
+} from '../src/lively.ts'
 import { urbanDefaults, exclusions } from '../src/urban.ts'
 import { reasons } from '../src/reasons.ts'
 import { test } from 'node:test'
@@ -841,6 +848,106 @@ test('the small town score names a town in reach and is zero everywhere else', (
     ),
   )
 })
+test('custom town limits only ever remove towns, and match checking every town', () => {
+  const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
+  const { file } = smallTowns
+  const run = (change) =>
+    rescore(values, xy, smallTowns, file, { ...townDefaults(), ...change })
+  const shipped = (i) => values[i * layerCount + livelyLayer]
+  const standard = run({})
+  for (let i = 0; i < n; i++)
+    if (
+      standard.values[i] !== shipped(i) ||
+      standard.index[i] !== smallTowns.index[i] ||
+      standard.tenths[i] !== smallTowns.tenths[i]
+    )
+      assert.fail(`standard ${i}`)
+  assert.equal(withLively(values), values)
+  const radians = Math.PI / 180
+  for (const change of [
+    { people: 20000 },
+    { miles: 5 },
+    { spots: 40, kinds: ['books', 'stage'] },
+    { people: 30000, miles: 8, spots: 20, kinds: ['music'] },
+  ]) {
+    const limits = { ...townDefaults(), ...change }
+    const fits = file.towns.map(
+      ([, , spots, people, counts]) =>
+        people <= limits.people &&
+        spots >= limits.spots &&
+        limits.kinds.every(
+          (kind) =>
+            spotCounts(file.kinds, counts).find((c) => c.key === kind).spots,
+        ),
+    )
+    const r = run(change)
+    let kept = 0,
+      moved = 0
+    for (let i = 0; i < n; i++) {
+      if (r.values[i] > shipped(i)) assert.fail(`raised ${i}`)
+      if (r.index[i] === 65535) {
+        if (r.values[i] !== 0) assert.fail(`no town ${i}`)
+        continue
+      }
+      if (!fits[r.index[i]] || r.tenths[i] > 10 * limits.miles || !r.values[i])
+        assert.fail(`town ${i}`)
+      kept++
+      if (r.index[i] !== smallTowns.index[i]) moved++
+    }
+    assert.ok(kept > 100 && moved > 0)
+    // Check a spread of hexes against every town, without the squares.
+    let checked = 0
+    for (let i = 0; i < n; i += 997) {
+      if (smallTowns.index[i] === 65535 || r.index[i] === smallTowns.index[i])
+        continue
+      let best = 0
+      file.towns.forEach(([, , , , , lng, lat, strength], k) => {
+        if (!fits[k]) return
+        const h =
+          Math.sin(((lat - xy[2 * i + 1]) * radians) / 2) ** 2 +
+          Math.cos(lat * radians) *
+            Math.cos(xy[2 * i + 1] * radians) *
+            Math.sin(((lng - xy[2 * i]) * radians) / 2) ** 2
+        const miles = 2 * 3958.7613 * Math.asin(Math.sqrt(h))
+        if (Math.round(miles * 10) > 10 * limits.miles) return
+        const past = Math.max(0, miles - 1)
+        best = Math.max(
+          best,
+          (strength *
+            (Math.max(0, 1 - past / 9) + Math.max(0, 1 - past / 14))) /
+            2,
+        )
+      })
+      const at = best * 1000
+      const low = Math.min(Math.floor(at), 999)
+      const { curve } = file
+      const score = best
+        ? curve[low] + (curve[low + 1] - curve[low]) * (at - low)
+        : 0
+      if (Math.abs(r.values[i] - Math.min(score, shipped(i))) > 0.002)
+        assert.fail(`hex ${i}: ${r.values[i]} not ${score}`)
+      checked++
+    }
+    assert.ok(checked > 20, String(checked))
+  }
+  // Details show the same town and score as the map.
+  const start = 400 * 1024
+  const part = {
+    raw: raw.slice(start * layerCount, (start + 1024) * layerCount),
+    values: values.slice(start * layerCount, (start + 1024) * layerCount),
+    smallTowns: {
+      file,
+      index: smallTowns.index.slice(start, start + 1024),
+      tenths: smallTowns.tenths.slice(start, start + 1024),
+      density: smallTowns.density.slice(start, start + 1024),
+    },
+  }
+  assert.equal(detailsWith(part, start), part)
+  const same = detailsWith(part, start, standard)
+  assert.deepEqual(same.values, part.values)
+  assert.deepEqual(same.smallTowns, part.smallTowns)
+  same.raw.forEach((v, k) => assert.ok(Math.abs(v - part.raw[k]) < 1e-4))
+})
 test('quiet surroundings is optional, inclusive and keeps other exclusions', () => {
   const quiet = { enabled: true, people: 250 }
   const sample = Uint16Array.of(249, 250, 251, 65535)
@@ -1019,7 +1126,7 @@ test('every hidden hex has a reason and every hex on the map has none', () => {
   )
   assert.deepEqual(
     list.map((r) => r.title),
-    ['States', 'Avoid cities', 'Quiet surroundings'],
+    ['States', 'City size and distance', 'Quiet surroundings'],
   )
 })
 

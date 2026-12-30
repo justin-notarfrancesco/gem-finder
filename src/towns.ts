@@ -1,22 +1,30 @@
 // The small town behind each hex's lively score, and how many people live around the hex.
+export type TownFile = {
+  // The kinds of venue counted for each town.
+  kinds: string[]
+  // Lively scores at even steps of strength. See lively.ts.
+  curve: number[]
+  // Name, state, independent venues within three quarters of a mile of the center,
+  // residents within seven miles, venues of each kind, longitude, latitude, strength.
+  towns: [string, string, number, number, number[], number, number, number][]
+}
 export type SmallTowns = {
-  // Name, state and independent venues within three quarters of a mile of the center.
-  names: [string, string, number][]
+  file: TownFile
   index: Uint16Array
   tenths: Uint16Array
   density: Uint16Array
 }
-const none = 0xffff
+export const none = 0xffff
 
 export function decodeTowns(
   buffer: ArrayBuffer,
-  names: SmallTowns['names'],
+  file: TownFile,
   n: number,
 ): SmallTowns {
-  if (buffer.byteLength !== 6 * n || !names.length)
+  if (buffer.byteLength !== 6 * n || !file.towns?.length)
     throw Error('Small town data mismatch')
   return {
-    names,
+    file,
     index: new Uint16Array(buffer, 0, n),
     tenths: new Uint16Array(buffer, 2 * n, n),
     density: new Uint16Array(buffer, 4 * n, n),
@@ -25,8 +33,15 @@ export function decodeTowns(
 
 export function townNear(towns: SmallTowns, i: number) {
   if (towns.index[i] === none) return undefined
-  const [name, state, venues] = towns.names[towns.index[i]]
-  return { name: `${name}, ${state}`, venues, miles: towns.tenths[i] / 10 }
+  const [name, state, venues, people, counts] =
+    towns.file.towns[towns.index[i]]
+  return {
+    name: `${name}, ${state}`,
+    venues,
+    people,
+    counts,
+    miles: towns.tenths[i] / 10,
+  }
 }
 
 // Residents per square mile, or undefined where the Census data has a gap.
