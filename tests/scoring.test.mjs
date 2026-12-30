@@ -845,7 +845,7 @@ test('quiet surroundings is optional, inclusive and keeps other exclusions', () 
   assert.ok(densityAt(smallTowns, lookup('Hoboken', 'NJ')) > 10000)
   assert.ok(densityAt(smallTowns, lookup('Woodstock', 'NY')) <= 250)
 })
-test('Metroburb is the starting point and Mountain town gem surfaces small towns', () => {
+test('Metroburb is the starting point and Mountain town surfaces small towns', () => {
   const start = {
     prefs: defaults(),
     airport: airportDefaults(),
