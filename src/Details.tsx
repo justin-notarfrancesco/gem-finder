@@ -14,7 +14,7 @@ import {
   Waves,
   X,
 } from 'lucide-react'
-import { Grade } from './controls'
+import { Grade, gradeColors } from './controls'
 import { missesClimate, riskKeys, riskLevel, risks } from './climate'
 import {
   county,
@@ -494,7 +494,12 @@ function Facts({
         {score >= 0 && (
           <div className="total">
             <span>Gem score</span>
-            <span>Grade {grade(score)}</span>
+            <span>
+              Grade{' '}
+              <span style={{ color: gradeColors[grade(score)] }}>
+                {grade(score)}
+              </span>
+            </span>
             <span />
             <b>{score.toFixed(1)}</b>
           </div>

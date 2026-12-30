@@ -2,7 +2,7 @@
   font-family: 'DM Sans Variable', sans-serif;
   --display: 'Overpass Variable', 'DM Sans Variable', sans-serif;
   /* Green is for what people control. Pink is only for the Gem score, and gold
-     only for an S. */
+     only for an S. The other letter grades' colors are in controls.tsx. */
   --ink: #14231f;
   --sub: #56645f;
   --line: #dfe5e2;
@@ -430,7 +430,6 @@ li b {
   line-height: 1.6;
   text-align: center;
   font-family: var(--display);
-  color: var(--gem);
 }
 /* Gold lettering with a band of light that keeps sweeping across it. The dark
    edge keeps it readable on white. */
@@ -640,8 +639,15 @@ li svg {
   margin-bottom: 5px;
   border-radius: 3px;
 }
+/* Every letter sits in the same box, and the S is scaled within it, so they
+   all stay centered on one line. */
+.grades b {
+  display: block;
+  font-size: inherit;
+  letter-spacing: 0;
+}
 .grades .gold {
-  font-size: 1.15em;
+  transform: scale(1.15);
 }
 .credit {
   bottom: 0;

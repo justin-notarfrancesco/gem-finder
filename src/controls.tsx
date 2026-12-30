@@ -160,9 +160,33 @@ export function FilterCard({
   )
 }
 
-// A Gem score's letter, centered in a box of one size so grades line up. S is
-// in gold.
+// Each letter has its own hue: darkest for a plus, lightest for a minus. All
+// stay readable on white. S is in gold instead, from the stylesheet.
+export const gradeColors: Record<string, string> = {
+  'A+': '#0a4a22',
+  A: '#14702f',
+  'A−': '#2a8743',
+  'B+': '#123f7a',
+  B: '#1f5fae',
+  'B−': '#3a78cc',
+  'C+': '#5c4300',
+  C: '#7d5c00',
+  'C−': '#966f00',
+  'D+': '#7f3300',
+  D: '#a84400',
+  'D−': '#c95400',
+  F: '#b3161b',
+}
+
+// A Gem score's letter, centered in a box of one size so grades line up.
 export function Grade({ score }: { score: number }) {
   const letter = grade(score)
-  return <b className={letter === 'S' ? 'grade gold' : 'grade'}>{letter}</b>
+  return (
+    <b
+      className={letter === 'S' ? 'grade gold' : 'grade'}
+      style={{ color: gradeColors[letter] }}
+    >
+      {letter}
+    </b>
+  )
 }

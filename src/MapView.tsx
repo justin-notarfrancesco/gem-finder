@@ -21,7 +21,7 @@ import { extent, roadsUrl, roadsZoom, style, textOverlay } from './cartography'
 import { basemap, label, locateCell, type Grid } from './data'
 import { hexLayer } from './hexLayer'
 import type { outlines } from './outlines'
-import { Grade } from './controls'
+import { Grade, gradeColors } from './controls'
 import { ramp, rampAlpha, type Result } from './score'
 import { stateNames, uncovered } from './StateFilter'
 
@@ -596,7 +596,12 @@ export default function MapView({
           {grades.map(([v, high, low]) => (
             <span key={v}>
               <i style={{ background: swatch(high, low, shade) }} />
-              {v === 'S' ? <b className="gold">{v}</b> : v}
+              <b
+                className={v === 'S' ? 'gold' : undefined}
+                style={{ color: gradeColors[v] }}
+              >
+                {v}
+              </b>
             </span>
           ))}
         </div>
