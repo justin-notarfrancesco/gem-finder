@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -383,7 +384,7 @@ function App({ g }: { g: Grid }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
 
-  // A new key remounts the states card, closed and with an empty search box.
+  // A new key remounts the filter cards, closed and with empty search boxes.
   const [resets, countReset] = useState(0)
   const resetAll = () => {
     update(blankChoices)
@@ -509,39 +510,40 @@ function App({ g }: { g: Grid }) {
           <div className="section-title row">
             <h2>Only show places</h2>
           </div>
-          <StateFilter
-            key={resets}
-            states={states}
-            chosen={choices.states}
-            impact={impact.states}
-            update={set('states')}
-          />
-          <UrbanFilter
-            g={g}
-            settings={urban}
-            impact={impact.urban}
-            update={set('urban')}
-          />
-          <AirportFilter
-            radius={airport}
-            impact={impact.airport}
-            update={set('airport')}
-          />
-          <WaterFilter
-            settings={water}
-            impact={impact.water}
-            update={set('water')}
-          />
-          <QuietFilter
-            quiet={quiet}
-            impact={impact.quiet}
-            update={set('quiet')}
-          />
-          <ClimateFilter
-            settings={climate}
-            impact={impact.climate}
-            update={set('climate')}
-          />
+          <Fragment key={resets}>
+            <StateFilter
+              states={states}
+              chosen={choices.states}
+              impact={impact.states}
+              update={set('states')}
+            />
+            <UrbanFilter
+              g={g}
+              settings={urban}
+              impact={impact.urban}
+              update={set('urban')}
+            />
+            <AirportFilter
+              radius={airport}
+              impact={impact.airport}
+              update={set('airport')}
+            />
+            <WaterFilter
+              settings={water}
+              impact={impact.water}
+              update={set('water')}
+            />
+            <QuietFilter
+              quiet={quiet}
+              impact={impact.quiet}
+              update={set('quiet')}
+            />
+            <ClimateFilter
+              settings={climate}
+              impact={impact.climate}
+              update={set('climate')}
+            />
+          </Fragment>
         </div>
         <div {...panelProps('top')}>
           <div className="section-title row">
