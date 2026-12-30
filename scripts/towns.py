@@ -32,6 +32,10 @@ MAX_RESIDENTS = 100_000
 # townMiles in src/score.ts.
 FADES = [10, 15]
 REACH = max(FADES)
+# Hexes this many miles from a center or closer get full credit. No point is farther
+# than about 0.95 miles from the middle of its hex, so a town's score doesn't depend
+# on where the grid happens to fall.
+FULL_CREDIT = 1
 NONE = 65535
 
 KIND = {
@@ -145,7 +149,10 @@ def residents(xyz):
 
 
 def fade(away):
-    return np.mean([np.maximum(0, 1 - away / limit) for limit in FADES], axis=0)
+    past = np.maximum(0, away - FULL_CREDIT)
+    return np.mean(
+        [np.maximum(0, 1 - past / (limit - FULL_CREDIT)) for limit in FADES], axis=0
+    )
 
 
 def towns():

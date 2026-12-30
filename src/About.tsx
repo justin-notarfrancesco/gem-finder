@@ -101,7 +101,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         and similar spots, and no more than 100,000 people within seven miles.
         Its strength averages two things: how many of these spots it has for
         its population and how many in all. That keeps tiny towns with a few
-        shops below real hubs. The score fades to zero {townMiles} miles away.
+        shops below real hubs. Places within a mile of the center get full credit, which fades to
+        zero {townMiles} miles away.
         Details name the town that gives a hex its best score, which may not
         be the nearest. Mapping is uneven, so some lively towns are missing,
         and gaps of a point or so mean little.
