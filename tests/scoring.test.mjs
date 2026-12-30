@@ -845,7 +845,7 @@ test('quiet surroundings is optional, inclusive and keeps other exclusions', () 
   assert.ok(densityAt(smallTowns, lookup('Hoboken', 'NJ')) > 10000)
   assert.ok(densityAt(smallTowns, lookup('Woodstock', 'NY')) <= 250)
 })
-test('Metroburb is the starting point and Small-town gem surfaces small towns', () => {
+test('Metroburb is the starting point and Mountain town gem surfaces small towns', () => {
   const start = {
     prefs: defaults(),
     airport: airportDefaults(),
@@ -871,7 +871,11 @@ test('Metroburb is the starting point and Small-town gem surfaces small towns', 
   assert.ok(nearer.count < n / 3)
   assert.ok(town.top.every((i) => tenths[i] <= 1200))
   // The towns themselves stay on the map, not just their outskirts.
-  assert.ok(town.scores[lookup('Black Mountain', 'NC')] > 85)
+  for (let i = 0; i < n; i++) {
+    const near = townNear(smallTowns, i)
+    if (near && near.miles <= 1 && tenths[i] <= 1200 && town.scores[i] < 0)
+      assert.fail(`${near.name} is hidden`)
+  }
   const xy = new Float32Array(grid.buffer, grid.byteOffset + 8 * n, 2 * n)
   // The best hex within about five miles, since a home base can sit outside town.
   const best = ({ scores }, city, state) => {

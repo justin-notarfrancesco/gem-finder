@@ -28,6 +28,9 @@ AMENITIES = 5
 # How many libraries and coffee shops earn full credit. Keep in step with
 # enoughVenues in src/score.ts.
 ENOUGH = np.array([2, 5])
+# Overture's lowest confidence for a record to count. Libraries go a little lower,
+# because many real ones fall just short of the usual cutoff.
+CONFIDENCE, LIBRARY_CONFIDENCE = 0.65, 0.6
 GROCERS = {"aldi": "ALDI", "lidl": "Lidl"}
 GROCERY_CATEGORIES = (
     "grocery_store",
@@ -156,8 +159,9 @@ def inventory():
         if chain:
             places[j].append((pt["lon"], pt["lat"], chain, 1.1))
     rows = duckdb.sql(
-        """select lon,lat,title,confidence,category,brand_name from '.cache/poi-*.parquet'
-      where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65 and title is not null"""
+        f"""select lon,lat,title,confidence,category,brand_name from '.cache/poi-*.parquet'
+      where country='US' and coalesce(operating_status,'open')='open' and title is not null
+      and confidence>=if(category='library',{LIBRARY_CONFIDENCE},{CONFIDENCE})"""
     ).fetchall()
     for x, y, name, conf, category, brand in rows:
         title = normalize(name)
@@ -177,7 +181,7 @@ def inventory():
             "shopping",
         ):
             j, name = 1, "Target"
-        elif category == "library" and "littlefreelibrary" not in title:
+        elif category == "library" and "littlefreelibrar" not in title:
             j = 3
         elif category == "coffee_shop" or (
             category == "cafe"
@@ -188,8 +192,8 @@ def inventory():
             continue
         places[j].append((x, y, name, conf))
     rows = duckdb.sql(
-        """select lon,lat,title,confidence,category from '.cache/chains-*.parquet'
-      where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65 and title is not null"""
+        f"""select lon,lat,title,confidence,category from '.cache/chains-*.parquet'
+      where country='US' and coalesce(operating_status,'open')='open' and confidence>={CONFIDENCE} and title is not null"""
     ).fetchall()
     for x, y, name, conf, category in rows:
         title = normalize(name)

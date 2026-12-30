@@ -46,7 +46,7 @@ export const presets: {
   },
   {
     key: 'town',
-    title: 'Small-town gem',
+    title: 'Mountain town gem',
     note: 'Hilly places near trails, coffee and libraries, in or a short drive from a lively, independent downtown.',
     settings: () => ({
       prefs: defaults().map((p, j) => ({
