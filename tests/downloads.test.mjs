@@ -18,6 +18,7 @@ import {
   layerCount,
   needMiles,
   airportMask,
+  setsApart,
   topPlaces,
 } from '../src/score.ts'
 import { impactOf } from '../src/impact.ts'
@@ -144,15 +145,22 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
+    const places = topPlaces(scores, {
+      city,
+      county,
+      xy: new Float32Array(grid, 8 * n, 2 * n),
+      downtowns: g.downtowns,
+    })
     assert.deepEqual(g.presets[k], {
       key,
       ...rest,
-      places: topPlaces(scores, {
-        city,
-        county,
-        xy: new Float32Array(grid, 8 * n, 2 * n),
-        downtowns: g.downtowns,
-      }),
+      places,
+      apart: setsApart(
+        places.map(({ i }) =>
+          values.subarray(i * layerCount, (i + 1) * layerCount),
+        ),
+        prefs,
+      ),
       impact,
     })
     for (let i = 0; i < n; i++) {

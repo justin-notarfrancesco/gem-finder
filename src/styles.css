@@ -393,13 +393,6 @@ li button:hover,
 .chosen {
   background: var(--field);
 }
-.rank {
-  font-size: 0.83rem;
-  color: var(--sub);
-  width: 20px;
-  font-weight: 650;
-  text-align: center;
-}
 .place {
   flex: 1;
   overflow: hidden;
@@ -417,6 +410,10 @@ li button:hover,
   margin-top: 2px;
   color: var(--sub);
   font-size: 0.8rem;
+}
+.place .apart {
+  color: var(--ink);
+  white-space: normal;
 }
 li b {
   font-size: 0.94rem;
@@ -586,7 +583,11 @@ li svg {
   border-radius: 10px;
   margin: 10px 0 6px;
 }
+/* Each letter sits under its part of the scale: F is the lower half. */
 .ticks {
+  display: grid;
+  grid-template-columns: 5fr repeat(5, 1fr);
+  text-align: center;
   font-size: 0.77rem;
   color: var(--sub);
   font-weight: 540;
@@ -730,6 +731,9 @@ li svg {
 .detail-id {
   font-size: 0.78rem;
   color: var(--sub);
+}
+.breakdown .total {
+  font-weight: 650;
 }
 .breakdown .head {
   font-weight: 600;

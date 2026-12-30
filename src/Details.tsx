@@ -31,6 +31,7 @@ import {
   belowMinimum,
   contributions,
   displayOrder,
+  grade,
   distanceLayers,
   hikingLayer,
   layerCount,
@@ -123,9 +124,7 @@ export default function Detail({
         <strong>Gem score</strong>
         <div>
           {score >= 0 ? (
-            <>
-              <b>{score.toFixed(1)}</b> / 100
-            </>
+            <b>{grade(score)}</b>
           ) : (
             <strong>
               {hex.result.total ? 'Ruled out' : 'Not scored'}
@@ -467,6 +466,14 @@ function Facts({
             <b>{!prefs[j].on ? 'Off' : pts[j].toFixed(1)}</b>
           </div>
         ))}
+        {score >= 0 && (
+          <div className="total">
+            <span>Gem score</span>
+            <span>Grade {grade(score)}</span>
+            <span />
+            <b>{score.toFixed(1)}</b>
+          </div>
+        )}
         </div>
         <p className="detail-id">Map cell {cellHex(g.cells[i])}</p>
       </details>

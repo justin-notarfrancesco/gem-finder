@@ -32,6 +32,8 @@ import {
   airportMask,
   stateMask,
   defaults,
+  grade,
+  setsApart,
   contributions,
   layerCount,
   livelyLayer,
@@ -1012,5 +1014,35 @@ test('every hidden hex has a reason and every hex on the map has none', () => {
   assert.deepEqual(
     list.map((r) => r.title),
     ['States', 'Avoid cities', 'Quiet surroundings'],
+  )
+})
+
+test('grades use fixed cutoffs on the rounded score, and only A to D have plus and minus', () => {
+  for (const [score, letter] of [
+    [100, 'S'],
+    [90, 'S'],
+    [89.96, 'S'],
+    [89.94, 'A+'],
+    [87, 'A+'],
+    [86.9, 'A'],
+    [83, 'A'],
+    [82.9, 'A−'],
+    [80, 'A−'],
+    [79.9, 'B+'],
+    [65, 'C'],
+    [57, 'D+'],
+    [50, 'D−'],
+    [49.9, 'F'],
+    [0, 'F'],
+  ])
+    assert.equal(grade(score), letter, String(score))
+})
+
+test('places stand apart only on active layers with a clear gap', () => {
+  const prefs = defaults().map((p, j) => ({ ...p, on: j < 2 }))
+  const row = (...start) => names.map((_, j) => start[j] ?? j / 10)
+  assert.deepEqual(
+    setsApart([row(0.9, 0.5), row(0.7, 0.7), row(0.8, 0.62)], prefs),
+    [{ stronger: 0, weaker: 1 }, { stronger: 1, weaker: 0 }, {}],
   )
 })

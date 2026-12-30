@@ -307,6 +307,50 @@ export const palette = [
   '#470a31',
 ]
 export const rampAlpha = 235 / 255
+// The Gem score as a letter. It grades the rounded score the breakdown shows, so
+// the two always agree. S and F stand alone. The rest split into three.
+export function grade(score: number) {
+  const tenths = Math.round(Number(score.toFixed(1)) * 10)
+  if (tenths >= 900) return 'S'
+  if (tenths < 500) return 'F'
+  const within = tenths % 100
+  return (
+    'DCBA'[Math.floor(tenths / 100) - 5] +
+    (within < 30 ? '−' : within >= 70 ? '+' : '')
+  )
+}
+// The layer where a listed place most beats the list's average, and the one
+// where it falls furthest behind. Gaps under this many points are too close to
+// mention.
+export const clearGap = 5
+export type Apart = { stronger?: number; weaker?: number }
+export function setsApart(
+  // Each listed place's score for each layer.
+  rows: ArrayLike<number>[],
+  prefs: Preference[],
+): Apart[] {
+  const on = prefs.flatMap((p, j) => (p.on ? [j] : []))
+  const average = on.map(
+    (j) => rows.reduce((sum, row) => sum + row[j], 0) / rows.length,
+  )
+  return rows.map((row) => {
+    const apart: Apart = {}
+    let most = clearGap,
+      least = -clearGap
+    on.forEach((j, k) => {
+      const gap = 100 * (row[j] - average[k])
+      if (gap >= most) {
+        apart.stronger = j
+        most = gap
+      }
+      if (gap <= least) {
+        apart.weaker = j
+        least = gap
+      }
+    })
+    return apart
+  })
+}
 export type RGBA = [number, number, number, number]
 export const ramp: RGBA[] = Array.from({ length: 1001 }, (_, i) => {
   const p = (i * (palette.length - 1)) / 1000,

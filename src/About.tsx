@@ -1,7 +1,7 @@
 import Dialog from './Dialog'
 import { risks } from './climate'
 import type { Grid } from './data'
-import { enoughVenues, epaMinimum, groupMiles, needMiles, townMiles } from './score'
+import { clearGap, enoughVenues, epaMinimum, groupMiles, needMiles, townMiles } from './score'
 
 function Author() {
   return (
@@ -46,7 +46,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Each entry shows the best-scoring hex. Hexes near a town count with it.
         Towns whose best hexes are within {groupMiles} miles of a lively
         downtown are listed under its name. Elsewhere, towns that close to each
-        other share an entry.
+        other share an entry. A note marks the preference where a place most
+        beats the list’s average, and the one where it trails most, when the
+        gap is at least {clearGap} points out of 100.
       </p>
       <h3>Only show places</h3>
       <p>
@@ -178,6 +180,13 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       <p>
         The Gem score is the weighted average of your active layer scores
         multiplied by 100. Gray areas are outside the grid or hidden by your choices.
+      </p>
+      <p>
+        Places show that score as a letter, because small differences in points
+        don’t mean much. S is 90 and up, A is the 80s, B the 70s, C the 60s, D
+        the 50s and F anything lower. A to D add a minus below 3 and a plus from
+        7, so 83 is an A and 87 is an A+. The cutoffs never move. The points are
+        under Full score breakdown in a place’s details.
       </p>
       <h3>Coverage and sources</h3>
       <p>

@@ -5,13 +5,13 @@ import { riskKeys, riskLevel, risks } from './climate'
 import { county, label, loadDetails, type Details, type Grid } from './data'
 import { phrase } from './Details'
 import Dialog from './Dialog'
-import { displayOrder, names, type Preference, type Result } from './score'
+import { displayOrder, grade, names, type Preference, type Result } from './score'
 import { densityAt } from './towns'
 import { closestShore, waterDefaults } from './water'
 
 const most = 4
 export const scoreText = (r: Result, i: number) =>
-  r.scores[i] >= 0 ? r.scores[i].toFixed(1) : r.total ? 'Ruled out' : '–'
+  r.scores[i] >= 0 ? grade(r.scores[i]) : r.total ? 'Ruled out' : '–'
 
 type Props = {
   g: Grid

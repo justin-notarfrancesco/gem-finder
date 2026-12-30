@@ -16,6 +16,7 @@ import {
   milesApart,
   needCutoffs,
   needFloors,
+  setsApart,
   topPlaces,
 } from '../src/score.ts'
 import { countImpact, needMasks } from '../src/impact.ts'
@@ -115,10 +116,15 @@ const results = presets.map(({ key, settings }) => {
   const { prefs, airport, quiet } = settings()
   const mask = quietMask(towns[2], quiet, airportMask(airportTenths, airport))
   const result = calculate(floors, values, prefs, mask)
+  const places = topPlaces(result.scores, { city, county, xy, downtowns })
   return {
     key,
     ...result,
-    places: topPlaces(result.scores, { city, county, xy, downtowns }),
+    places,
+    apart: setsApart(
+      places.map(({ i }) => values.subarray(i * layerCount, (i + 1) * layerCount)),
+      prefs,
+    ),
     // Untouched presets don't download the columns these counts come from.
     impact: countImpact([
       ['airport', airportMask(airportTenths, airport)],

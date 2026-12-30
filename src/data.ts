@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { decodeColumns } from './columns'
 import { buildGeometry, cellNumber, origin } from './geometry'
 import { decodeWater, type WaterData, type WaterDistances } from './water'
 import type { UrbanArea, UrbanIndex } from './urban'
 import { decodeClimate, type Climate } from './climate'
 import { decodeTowns, type SmallTowns } from './towns'
-import { layerCount, type Downtown, type Place, type Result } from './score'
+import {
+  layerCount,
+  setsApart,
+  type Apart,
+  type Downtown,
+  type Place,
+  type Preference,
+  type Result,
+} from './score'
 import type { Impact } from './impact'
 import { presets, type PresetKey } from './presets'
 import type { ColumnFile } from './plan'
@@ -28,6 +36,8 @@ type Manifest = {
     count: number
     total: number
     places: Place[]
+    // What sets each of those places apart.
+    apart: Apart[]
     impact: Impact
   }[]
 }
@@ -55,7 +65,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-10', init)
+  const r = await fetch('/data/' + name + '?v=towns-11', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -350,4 +360,47 @@ export function nearbyNames(g: Grid, { i, nearby }: Place) {
     return st === state ? name : `${name}, ${st}`
   })
   return names.join(', ')
+}
+
+// What sets each listed place apart from the rest of the list. The ready-made
+// score comes without its layers, so those places load their details files, but
+// only while the list is open.
+export function useApart(
+  g: Grid,
+  places: Place[],
+  prefs: Preference[],
+  readyMade: Apart[] | undefined,
+  scored: boolean,
+  open: boolean,
+): Apart[] {
+  const known = useMemo(() => {
+    if (readyMade || scored) return readyMade
+    return setsApart(
+      places.map(({ i }) =>
+        g.values.subarray(i * layerCount, (i + 1) * layerCount),
+      ),
+      prefs,
+    )
+  }, [g, places, prefs, readyMade, scored])
+  const [loaded, setLoaded] = useState<{ places: Place[]; apart: Apart[] }>()
+  useEffect(() => {
+    if (known || !open) return
+    let current = true
+    Promise.all(
+      places.map(async ({ i }) => {
+        const { values } = await loadDetails(Math.floor(i / g.chunk))
+        const row = i % g.chunk
+        return values.subarray(row * layerCount, (row + 1) * layerCount)
+      }),
+    ).then(
+      (rows) =>
+        current && setLoaded({ places, apart: setsApart(rows, prefs) }),
+      // The list still works without these notes.
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [g, places, prefs, known, open])
+  return known ?? (loaded?.places === places ? loaded.apart : [])
 }

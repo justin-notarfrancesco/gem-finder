@@ -46,6 +46,7 @@ import {
   locateCell,
   nearbyNames,
   placeName,
+  useApart,
   useColumns,
   type Grid,
 } from './data'
@@ -68,10 +69,13 @@ import { read, useSaved, write } from './storage'
 import {
   airportMask,
   calculate,
+  grade,
   hide,
   layerGroups,
+  names,
   stateMask,
   topPlaces,
+  type Apart,
   type Preference,
 } from './score'
 import StateFilter, { stateNames } from './StateFilter'
@@ -88,6 +92,17 @@ const tabs = [
   ['saved', 'Saved', Bookmark],
 ] as const
 type Tab = (typeof tabs)[number][0]
+
+function apartText({ stronger, weaker }: Apart = {}) {
+  const text = [
+    stronger === undefined ? '' : `stronger on ${names[stronger].toLowerCase()}`,
+    weaker === undefined ? '' : `weaker on ${names[weaker].toLowerCase()}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+    .replace('target', 'Target')
+  return text && text[0].toUpperCase() + text.slice(1)
+}
 
 // The settings and open place in the address bar.
 function readAddress(g: Grid, states: string[]) {
@@ -242,6 +257,14 @@ function App({ g }: { g: Grid }) {
   const places = useMemo(
     () => readyMade?.places ?? topPlaces(result.scores, g),
     [g, readyMade, result],
+  )
+  const apart = useApart(
+    g,
+    places,
+    drawn.prefs,
+    readyMade?.apart,
+    scored,
+    tab === 'top',
   )
   const impact = useMemo(
     () => readyMade?.impact ?? impactOf(g, drawn),
@@ -502,8 +525,13 @@ function App({ g }: { g: Grid }) {
         <div {...panelProps('top')}>
           <div className="section-title row">
             <h2>Top {places.length === 25 ? '25 ' : ''}places</h2>
-            <span className="muted">Best Gem score</span>
+            <span className="muted">Gem score</span>
           </div>
+          {places.length > 1 && (
+            <p className="section-note">
+              Best first. Treat matching grades as ties.
+            </p>
+          )}
           {!places.length && (
             <p className="empty">
               {result.total
@@ -518,7 +546,6 @@ function App({ g }: { g: Grid }) {
                   onClick={() => choose(p.i, true)}
                   className={selected === p.i ? 'chosen' : ''}
                 >
-                  <span className="rank">{k + 1}</span>
                   <span className="place">
                     <strong>{placeName(g, p)}</strong>
                     <small>
@@ -528,8 +555,11 @@ function App({ g }: { g: Grid }) {
                           ? 'Outside Census places'
                           : county(g, p.i)}
                     </small>
+                    {apartText(apart[k]) && (
+                      <small className="apart">{apartText(apart[k])}</small>
+                    )}
                   </span>
-                  <b>{result.scores[p.i].toFixed(1)}</b>
+                  <b>{grade(result.scores[p.i])}</b>
                   <ChevronRight size={15} />
                 </button>
               </li>
