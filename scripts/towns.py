@@ -73,6 +73,8 @@ CHAINS = re.compile(
     r"|brookstone|boxlunch|little green apple|harry (&|and) david|disney store|hobbytown"
     r"|^f\.?y\.?e\.?$|papyrus|christmas tree shop|mardel|hastings ent|granite city food"
     r"|ripley|guinness world|hollywood wax|wonderworks|ole smoky"
+    r"|^sprouts( farmers market.*)?$|^fresh thyme|^bomgaars|^earth fare|^natural grocers"
+    r"|^whole foods|^trader joe|^aldi\b|^lidl\b"
 )
 # The two sources often name or place one venue differently. Within this many miles,
 # matching kinds from different sources are one venue.
