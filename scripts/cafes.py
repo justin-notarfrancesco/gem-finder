@@ -1,4 +1,4 @@
-"""One list of cafés and coffee shops, for the Cafés layer and for indie towns."""
+"""One list of cafés and coffee shops, chains included, for the Cafés layer."""
 
 import json, re, unicodedata
 import duckdb

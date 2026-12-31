@@ -48,7 +48,7 @@ export const descriptions = [
   'Distance to the nearest five cafés or coffee shops, chains included.',
   'How much the ground rises and falls.',
   'The EPA’s walkability index.',
-  'Distance to a downtown full of independent shops, cafés and arts.',
+  'Distance to a downtown full of independent shops and arts.',
   'Trails and public land within 10 miles.',
 ]
 const levels = [

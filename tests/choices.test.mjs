@@ -59,7 +59,7 @@ function busy() {
   c.quiet = { enabled: true, people: 400 }
   c.climate = { avoid: ['seas', 'heat'], from: 'elevated' }
   c.prefs[7].on = true
-  c.town = { spots: 25, kinds: ['books', 'cafes'] }
+  c.town = { spots: 25, kinds: ['books', 'music'] }
   return c
 }
 

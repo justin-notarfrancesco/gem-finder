@@ -112,9 +112,9 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Indie towns and quiet surroundings</h3>
       <p>
-        Indie towns looks for downtowns with a cluster of independent cafés,
+        Indie towns looks for downtowns with a cluster of independent
         bookstores, galleries, museums, theaters, music and gift shops, markets,
-        makers and similar spots. Cities count too. Use City size and distance
+        makers and similar spots. Cafés have their own preference. Cities count too. Use City size and distance
         to keep them away, as the Mountain town preset does.
         A town’s strength averages two things: how many of these spots it has for
         its population and how many in all. That keeps tiny towns with a few
@@ -172,8 +172,7 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         {venueFade[1]} miles. The nearest library sets that score. Cafés
         average the nearest {enoughVenues[1]}, and any missing count as zero.
         Cafés include coffee shops and chains, from OpenStreetMap and Overture.
-        Indie towns uses the same list without the chains. Some small-town
-        cafés are in neither source. A must-have for either needs one within five miles.
+        Some small-town cafés are in neither source. A must-have for either needs one within five miles.
         Terrain measures the standard deviation of elevation in meters inside
         the hex. Stores, clubs and terrain use regional percentiles. Closer
         stores and clubs and hillier terrain score higher. Ties share their average rank.

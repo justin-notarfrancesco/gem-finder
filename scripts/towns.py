@@ -8,7 +8,6 @@ import shapely as s
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
-from cafes import cafes
 from grid import CACHE, OUT, read_shapes, sphere
 from metrics import chord, miles, normalize
 from places import VENUES
@@ -16,9 +15,9 @@ from walkability import LAYER, database
 
 # No single definition of a lively center is right, so strength is the average over
 # several. Each pair is a radius in miles and the fewest independent venues inside it.
-# Every center also needs four kinds of venue and six venues that are not cafés.
+# Every center also needs four kinds of venue. Cafés are a layer of their own.
 CENTERS = [(0.35, 10), (0.5, 10), (0.5, 16), (0.75, 16)]
-KINDS, BEYOND_CAFES = 4, 6
+KINDS = 4
 # Strength averages venues for the population and venues in all, so a tiny town with a
 # few shops can't match a real hub. Gift shops help a center qualify but add nothing.
 # Fewer residents than this earn no extra credit for being small.
@@ -116,7 +115,6 @@ def independents():
     found += [
         (*v[:3], VENUES[v[3]]) for v in venues if not CHAINS.search(v[2].lower())
     ]
-    found += [(*v, "café") for v in cafes() if not CHAINS.search(v[2].lower())]
     xyz = sphere(np.array([v[:2] for v in found]))
     records = [(normalize(v[2]), v[3], i < mapped) for i, v in enumerate(found)]
     keep = np.ones(len(found), dtype=bool)
@@ -162,7 +160,6 @@ def percentile(values, scale):
 def towns():
     xy, xyz, kinds = independents()
     kind_names, codes = np.unique(kinds, return_inverse=True)
-    cafe = kinds == "café"
     tree = cKDTree(xyz)
     sizes, counted, qualifies = [], [], []
     for radius, venues in CENTERS:
@@ -172,7 +169,6 @@ def towns():
         counted.append(np.array([(kinds[i] != "gifts").sum() for i in near]))
         qualifies.append(
             (size >= venues)
-            & (np.array([(~cafe[i]).sum() for i in near]) >= BEYOND_CAFES)
             & (np.array([len(set(codes[i])) for i in near]) >= KINDS)
         )
     center = np.flatnonzero(np.any(qualifies, axis=0))

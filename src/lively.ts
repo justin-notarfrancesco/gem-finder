@@ -13,7 +13,6 @@ export const spotKinds = {
   crafts: ['Crafts and antiques', ['crafts', 'antiques']],
   drinks: ['Breweries and wineries', ['maker']],
   markets: ['Markets and food shops', ['market', 'food shop']],
-  cafes: ['Indie cafés', ['café']],
   gifts: ['Gift shops', ['gifts']],
 } as const satisfies Record<string, readonly [string, readonly string[]]>
 export type SpotKind = keyof typeof spotKinds
