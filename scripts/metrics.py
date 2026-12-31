@@ -9,6 +9,7 @@ import duckdb
 from scipy.spatial import cKDTree
 from scipy.stats import rankdata
 from grid import CACHE, OUT, sphere
+from libraries import libraries
 
 R = 3958.7613
 LAYERS = [
@@ -32,17 +33,8 @@ ENOUGH = np.array([1, 5])
 # A library or café earns full credit up to the first distance in miles, then
 # less in a straight line to none at the second.
 VENUE_FADE = (2, 10)
-# Overture's lowest confidence for a record to count. Libraries go a little lower,
-# because many real ones fall just short of the usual cutoff.
-CONFIDENCE, LIBRARY_CONFIDENCE = 0.65, 0.6
-# Libraries Overture puts in the wrong spot, by normalized name and wrong location.
-# A corrected location counts again.
-MISPLACED = [
-    # In Branson. Eagle Rock, MO is 30 miles west.
-    ("eaglerockbranchlibrary", -93.22367, 36.64318),
-    # Downtown Gatlinburg. The library is at 159 Mills Park Rd, which has its own record.
-    ("annaporterpubliclibrary", -83.51348, 35.71079),
-]
+# Overture's lowest confidence for a record to count.
+CONFIDENCE = 0.65
 GROCERS = {"aldi": "ALDI", "lidl": "Lidl"}
 GROCERY_CATEGORIES = (
     "grocery_store",
@@ -103,25 +95,14 @@ def rank(x, reverse=False):
     return p
 
 
-def clean(items, layer):
+def clean(items):
     items = sorted(items, key=lambda r: -r[3])
     xy = np.asarray([r[:2] for r in items])
-    titles = [
-        normalize(r[2])
-        for r in items
-    ]
-    xyz = sphere(xy)
-    pairs = cKDTree(xyz).query_pairs(
-        chord((450 if layer < DISTANCE else 120) / 1609.344), output_type="ndarray"
-    )
+    titles = [normalize(r[2]) for r in items]
+    pairs = cKDTree(sphere(xy)).query_pairs(chord(450 / 1609.344), output_type="ndarray")
     keep = np.ones(len(items), dtype=bool)
     for a, b in sorted(map(tuple, pairs)):
-        if keep[a] and (
-            titles[a] == titles[b]
-            or layer >= DISTANCE
-            and np.linalg.norm(xyz[a] - xyz[b])
-            < chord(45 / 1609.344)
-        ):
+        if keep[a] and titles[a] == titles[b]:
             keep[b] = False
     return xy[keep], [r[2] for r, k in zip(items, keep) if k]
 
@@ -141,7 +122,7 @@ def near_mapped(clubs):
 
 def inventory():
     data = json.loads((CACHE / "stores-osm.json").read_text())
-    places = [[], list(target_coordinates()), [], []]
+    places = [[], list(target_coordinates()), []]
     for el in data["elements"]:
         pt = el.get("center", el)
         title = el["tags"].get("brand") or el["tags"].get("name", "")
@@ -171,7 +152,7 @@ def inventory():
     rows = duckdb.sql(
         f"""select lon,lat,title,confidence,category,brand_name from '.cache/poi-*.parquet'
       where country='US' and coalesce(operating_status,'open')='open' and title is not null
-      and confidence>=if(category='library',{LIBRARY_CONFIDENCE},{CONFIDENCE})"""
+      and confidence>={CONFIDENCE}"""
     ).fetchall()
     for x, y, name, conf, category, brand in rows:
         title = normalize(name)
@@ -191,13 +172,6 @@ def inventory():
             "shopping",
         ):
             j, name = 1, "Target"
-        elif category == "library" and "littlefreelibrar" not in title:
-            if any(
-                title == t and abs(x - lon) < 0.01 and abs(y - lat) < 0.01
-                for t, lon, lat in MISPLACED
-            ):
-                continue
-            j = 3
         else:
             continue
         places[j].append((x, y, name, conf))
@@ -214,10 +188,10 @@ def inventory():
         elif category in CLUB_CATEGORIES and club(name):
             places[2].append((x, y, club(name), conf))
     places[2] = near_mapped(places[2])
-    result = [clean(p, j) for j, p in enumerate(places[:4])]
+    result = [clean(p) for p in places]
     # These arrive with duplicates already merged.
-    found = cafes()
-    result.append((np.array([v[:2] for v in found]), [v[2] for v in found]))
+    for found in (libraries(), cafes()):
+        result.append((np.array([v[:2] for v in found]), [v[2] for v in found]))
     print("Venues", [len(xy) for xy, _ in result])
     return result
 

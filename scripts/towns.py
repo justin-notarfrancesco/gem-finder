@@ -8,7 +8,9 @@ import shapely as s
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
+from cafes import plain
 from grid import CACHE, OUT, read_shapes, sphere
+from libraries import part_of_library
 from metrics import chord, miles, normalize
 from places import VENUES
 from walkability import LAYER, database
@@ -77,12 +79,20 @@ CHAINS = re.compile(
 SAME_VENUE = 0.03
 
 
+def book_core(name):
+    """A bookstore's name without the words that sources write differently."""
+    extra = r"\b(the|and|new|used|books?|book ?(store|shop|shoppe|sellers?)|store|shop|llc|inc|co)\b"
+    return re.sub(" ", "", re.sub(extra, "", plain(name)))
+
+
 def same_venue(a, b, close):
-    """Whether two nearby records, each a (name, kind, source), are one venue."""
+    """Whether two nearby records, each a (name, kind, source, core), are one venue."""
     if a[0] == b[0]:
         return True
     if a[1] != b[1]:
         return False
+    if a[3] and a[3] == b[3]:
+        return True
     short, long = sorted((a[0], b[0]), key=len)
     return len(short) >= 5 and short in long or close and a[2] != b[2]
 
@@ -116,8 +126,12 @@ def independents():
         (*v[:3], VENUES[v[3]]) for v in venues if not CHAINS.search(v[2].lower())
     ]
     xyz = sphere(np.array([v[:2] for v in found]))
-    records = [(normalize(v[2]), v[3], i < mapped) for i, v in enumerate(found)]
-    keep = np.ones(len(found), dtype=bool)
+    records = [
+        (normalize(v[2]), v[3], i < mapped, v[3] == "books" and book_core(v[2]))
+        for i, v in enumerate(found)
+    ]
+    # Libraries are a layer of their own, so they and their shops do not count here.
+    keep = ~part_of_library(found)
     for a, b in sorted(cKDTree(xyz).query_pairs(chord(0.1))):
         close = np.linalg.norm(xyz[a] - xyz[b]) <= chord(SAME_VENUE)
         if keep[a] and keep[b] and same_venue(records[a], records[b], close):
