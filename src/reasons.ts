@@ -75,7 +75,7 @@ function needMiss(
   if (j === hikingLayer)
     return 'Fewer trails and less public land nearby than half of the region. You need the better half.'
   if (j === terrainLayer)
-    return 'Flatter than half of the region. You need the hillier half.'
+    return 'Not in the hilliest quarter of the region, and you need it to be.'
   return `${raw || 'None'} within 5 mi. You need at least ${cutoff}.`
 }
 

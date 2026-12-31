@@ -46,7 +46,7 @@ export const descriptions = [
   'Distance to a Life Time, Equinox or similar gym.',
   'Distance to a library.',
   'Distance to the nearest five cafés or coffee shops, chains included.',
-  'How much the ground rises and falls.',
+  'How much the ground rises and falls. Only the hilliest quarter of the map scores.',
   'The EPA’s walkability index.',
   'Distance to a downtown full of independent shops and arts.',
   'Trails and public land within 10 miles.',
@@ -61,7 +61,7 @@ function needText(j: number, cutoff: number) {
   if (j === livelyLayer)
     return `Within ${cutoff} mi`
   if (j === hikingLayer) return 'Above average'
-  if (j === terrainLayer) return 'Hillier than average'
+  if (j === terrainLayer) return 'In the hilliest quarter'
   const [one, many] =
     j === 3 ? ['library', 'libraries'] : ['café', 'cafés']
   return `${cutoff > 1 ? `${cutoff}+ ${many}` : `A ${one}`} within 5 mi`

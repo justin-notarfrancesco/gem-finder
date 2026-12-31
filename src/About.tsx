@@ -38,7 +38,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Target and Athletic clubs you choose the distance, starting at{' '}
         {needMiles[0]}, {needMiles[1]} and {needMiles[2]} miles. Indie
         towns needs one within {townMiles} miles, and Libraries and Cafés
-        need at least one within five. The others must rank at or above the
+        need at least one within five. Hilly terrain needs a place in the
+        hilliest quarter of the region. Hiking access must rank at or above the
         regional median. Off removes a preference from the score.
       </p>
       <h3>Top 25</h3>
@@ -176,8 +177,10 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Cafés include coffee shops and chains, from OpenStreetMap and Overture.
         Some small-town cafés are in neither source. A must-have for either needs one within five miles.
         Terrain measures the standard deviation of elevation in meters inside
-        the hex. Stores, clubs and terrain use regional percentiles. Closer
-        stores and clubs and hillier terrain score higher. Ties share their average rank.
+        the hex. Stores and clubs use regional percentiles, and closer ones
+        score higher. Terrain is ranked within the hilliest quarter of the
+        region, from 0 at its edge to 100 for the hilliest hex. Everywhere
+        flatter scores zero. Ties share their average rank.
       </p>
       <p>
         The{' '}

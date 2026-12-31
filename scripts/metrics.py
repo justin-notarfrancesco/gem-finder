@@ -27,6 +27,9 @@ LAYERS = [
 # venues within five miles.
 DISTANCE = 3
 AMENITIES = 5
+# Terrain scores only the hilliest part of the region, from this percentile up, so
+# real hills differ from each other instead of all landing near the top.
+HILLY = 0.75
 # How many libraries and cafés earn full credit. Keep in step with
 # enoughVenues in src/score.ts.
 ENOUGH = np.array([1, 5])
@@ -288,7 +291,7 @@ def export(terrain=None):
     venues = data["credit"].round(3)
     venues[regional[counts] == 0] *= -1
     near = [rank(x, True) for x in regional[:DISTANCE]]
-    hills = rank(regional[AMENITIES])
+    hills = np.maximum(0, (rank(regional[AMENITIES]) - HILLY) / (1 - HILLY))
     scores = np.vstack([*near, venues, hills, walk_score, town["raw"] / 100, hiking["raw"] / 100])
     assert np.isfinite(scores).all() and np.abs(scores).max() <= 1
     assert np.delete(scores, counts, axis=0).min() >= 0

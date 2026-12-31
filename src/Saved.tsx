@@ -154,7 +154,7 @@ function Compare({
       names[j] + (prefs[j].on ? '' : ' (off)'),
       (d, row, town) =>
         j === terrainLayer
-          ? `hillier than ${Math.floor(100 * around(d, row, j, hills[byTown.spots[town]]))}% of areas`
+          ? `${Math.round(100 * around(d, row, j, hills[byTown.spots[town]]))} out of 100`
           : j === walkabilityLayer && d.raw[row * layerCount + j] >= 0
             ? `${walkPoints(around(d, row, j, walks[byTown.spots[town]])).toFixed(0)} out of 100`
             : phrase(d, row, j),

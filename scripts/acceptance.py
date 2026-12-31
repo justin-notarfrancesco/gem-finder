@@ -78,6 +78,8 @@ def test():
         )[grid["county"]]
 
     overlap = (rankdata(vals[:, :2].mean(1), method="average") - 1) / (n - 1)
+    # Terrain scores are zero outside the hilliest quarter, so rank the measurement.
+    relief = (rankdata(raw[:, 5], method="average") - 1) / (n - 1)
     results = {}
     for city, point in METROS.items():
         sample = overlap[within(*point, 30) & ~within(*point, 8)]
@@ -89,16 +91,16 @@ def test():
     for name, values, mask, limit, high in [
         ("Rural North Dakota", overlap, area("ND", ND), 0.25, False),
         ("Mississippi Delta", overlap, area("MS", DELTA), 0.25, False),
-        ("Asheville", vals[:, 5], within(-82.5515, 35.5951, 15), 0.8, True),
+        ("Asheville", relief, within(-82.5515, 35.5951, 15), 0.8, True),
         (
             "Ozarks",
-            vals[:, 5],
+            relief,
             within(-93.19, 36.01, 45) | within(-91.36, 37.15, 45),
             0.8,
             True,
         ),
-        ("Houston", vals[:, 5], within(-95.3698, 29.7604, 30), 0.2, False),
-        ("Florida", vals[:, 5], area("FL"), 0.2, False),
+        ("Houston", relief, within(-95.3698, 29.7604, 30), 0.2, False),
+        ("Florida", relief, area("FL"), 0.2, False),
     ]:
         v = values[mask]
         med = float(np.median(v))

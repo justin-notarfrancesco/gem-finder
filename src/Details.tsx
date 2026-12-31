@@ -238,7 +238,7 @@ export function phrase(d: Details, row: number, j: number) {
   if (raw < 0) return j < distanceLayers ? 'none within 100 mi' : 'no data'
   if (j < distanceLayers) return `${raw.toFixed(1)} mi away`
   if (j === walkabilityLayer) return `${walkPoints(value).toFixed(0)} out of 100`
-  if (j === terrainLayer) return `hillier than ${better}% of areas`
+  if (j === terrainLayer) return `${Math.round(100 * value)} out of 100`
   if (j === hikingLayer) return `better than ${better}% of areas`
   if (j === livelyLayer) {
     const town = townNear(d.smallTowns, row)

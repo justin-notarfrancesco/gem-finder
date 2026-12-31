@@ -91,6 +91,8 @@ export function belowMinimum(
   if (!p.on || !p.required) return false
   if (j < distanceLayers) return value < floors[j][needWithin(p, j)]
   if (j === livelyLayer || countsVenues(j)) return value <= 0
+  // Only the hilliest quarter of the region scores at all.
+  if (j === terrainLayer) return value <= 0
   if (j !== walkabilityLayer) return value < 0.5
   // Choosing Need alone preserves the original exact EPA preset.
   return p.walkMinimum === undefined
@@ -106,7 +108,7 @@ export function needCutoffs(raw: Float32Array, values: Float32Array) {
     if (countsVenues(j)) return 1
     let cutoff = Infinity
     for (let k = j; k < raw.length; k += layerCount) {
-      if (values[k] < 0.5) continue
+      if (j === terrainLayer ? values[k] <= 0 : values[k] < 0.5) continue
       if (raw[k] < cutoff) cutoff = raw[k]
     }
     return cutoff

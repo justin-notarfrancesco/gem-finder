@@ -121,7 +121,7 @@ test('municipal labels and searches stay in state, including Ludlow and downtown
 test('equal weights, disabled layers, zero weight and inclusive must-have threshold', () => {
   const sample = Float32Array.of(
     ...[0, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0, 0],
-    ...[1, 1, 1, 1, 1, 0.49, 1, 1, 1],
+    ...[1, 1, 1, 1, 1, 0, 1, 1, 1],
   )
   const p = defaults()
   p[terrainLayer].on = true
@@ -230,7 +230,7 @@ test('Top 25 and rounded points agree with independent totals on real data', () 
   p[terrainLayer].required = true
   const r = calculate(floors, values, p)
   const all = Array.from({ length: n }, (_, i) => i).filter(
-    (i) => values[layerCount * i + terrainLayer] >= 0.5,
+    (i) => values[layerCount * i + terrainLayer] > 0,
   )
   assert.equal(r.count, all.length)
   all.sort((a, b) => r.scores[b] - r.scores[a])
@@ -242,6 +242,26 @@ test('Top 25 and rounded points agree with independent totals on real data', () 
       Math.round(r.scores[i] * 10),
     )
   }
+})
+test('hills score by rank within the hilliest quarter of the region', () => {
+  const order = Array.from({ length: n }, (_, i) => i).sort(
+    (a, b) =>
+      raw[a * layerCount + terrainLayer] - raw[b * layerCount + terrainLayer],
+  )
+  let scoring = 0,
+    last = 0
+  order.forEach((i, rank) => {
+    const value = values[i * layerCount + terrainLayer]
+    const expected = Math.max(0, (4 * rank) / (n - 1) - 3)
+    // Ties share an average rank, and rounding the stored meters makes a few more,
+    // so allow a little either way.
+    if (value < last - 0.0001 || Math.abs(value - expected) > 0.001)
+      assert.fail(`${i} scores ${value}, not ${expected}`)
+    last = value
+    if (value > 0) scoring++
+  })
+  assert.equal(last, 1)
+  assert.ok(Math.abs(scoring / n - 0.25) < 0.001)
 })
 test('full-grid scoring and ranking under 500 ms', () => {
   const p = defaults(),
