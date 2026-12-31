@@ -45,7 +45,7 @@ export const walkabilityLayer = 6
 export const livelyLayer = 7
 export const hikingLayer = 8
 // Layers the starting preferences leave off, because they suit a different search.
-export const startsOff = [livelyLayer, hikingLayer]
+export const startsOff = [terrainLayer, livelyLayer, hikingLayer]
 // The lively score fades to zero this many miles from a town.
 export const townMiles = 15
 // The panel lists layers in these groups. The data keeps its own order.

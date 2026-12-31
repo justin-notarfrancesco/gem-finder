@@ -124,6 +124,7 @@ test('equal weights, disabled layers, zero weight and inclusive must-have thresh
     ...[1, 1, 1, 1, 1, 0.49, 1, 1, 1],
   )
   const p = defaults()
+  p[terrainLayer].on = true
   assert.equal(calculate(floors, sample, p).scores[0], 50)
   p[terrainLayer].required = true
   p[terrainLayer].weight = 0
@@ -225,6 +226,7 @@ test('library and coffee scores fade with distance, and a must-have needs just o
 test('Top 25 and rounded points agree with independent totals on real data', () => {
   const p = defaults()
   p[2].weight = 5
+  p[terrainLayer].on = true
   p[terrainLayer].required = true
   const r = calculate(floors, values, p)
   const all = Array.from({ length: n }, (_, i) => i).filter(
@@ -750,6 +752,7 @@ test('Need cutoffs shown in the panel match the places each Need keeps', () => {
   assert.deepEqual(cutoffs.slice(0, distanceLayers), [10, 10, 25])
   for (let j = 0; j < walkabilityLayer; j++) {
     const p = defaults()
+    p[j].on = true
     p[j].required = true
     const { scores } = calculate(floors, values, p)
     for (let i = 0; i < n; i++) {
@@ -970,6 +973,7 @@ test('Metroburb is the starting point and Mountain town surfaces small towns', (
     quiet: quietDefaults(),
   }
   assert.equal(activePreset(start).key, 'metroburb')
+  assert.equal(start.prefs[terrainLayer].on, false)
   assert.equal(activePreset(preset('town')).key, 'town')
   start.prefs[0].required = true
   assert.equal(activePreset(start), undefined)

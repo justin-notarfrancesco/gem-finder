@@ -221,7 +221,7 @@ test('deferred layers and the shared score are exact', () => {
   const scores = new Float32Array(packed('scores')[0].buffer)
   const mask = Uint8Array.from(county, (c) => c % 3)
   assert.deepEqual(
-    hide(scores, 21, mask),
+    hide(scores, 18, mask),
     calculate(g.floors, values, defaults(), mask),
   )
 })
@@ -337,7 +337,7 @@ test('only the choices in use are downloaded', () => {
   prefs[4].on = false
   assert.deepEqual(
     plan(settings({ prefs })).files,
-    [0, 1, 2, 3, 5, 6].map((j) => 'layer-' + j),
+    [0, 1, 2, 3, 6].map((j) => 'layer-' + j),
   )
   const water = {
     ...waterDefaults(),

@@ -42,7 +42,7 @@ export const presets: {
   {
     key: 'metroburb',
     title: 'Metroburb',
-    note: 'Walkable, with shops, coffee and some hills.',
+    note: 'Walkable, with shops, coffee and libraries nearby.',
     settings: () => ({
       prefs: defaults(),
       airport: airportDefaults(),
