@@ -43,10 +43,13 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
       </p>
       <h3>Top 25</h3>
       <p>
-        Each town is scored at its indie downtown, or at its center if it has
-        none. Hilly terrain averages the hexes within {aroundMiles} miles, so a
-        town in a valley gets credit for the hills around it. If a filter or
-        must-have rules out the center, the town is left out. The score can
+        Each town is scored at its best hex among its indie downtown, or its
+        center if it has none, and the hexes touching that one inside the town.
+        Walkability is averaged with the hexes around it, so one busy spot can’t
+        stand for a quiet town. Hilly terrain averages the hexes within{' '}
+        {aroundMiles} miles, so a town in a valley gets credit for the hills
+        around it. If filters and must-haves rule out all of a town’s hexes, the
+        town is left out. The score can
         differ from the color of any one hex. Towns within {groupMiles} miles of
         each other share an entry, named for the indie downtown while Indie
         towns counts, or else for the best one. A note marks the preference

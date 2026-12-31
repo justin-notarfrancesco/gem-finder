@@ -209,13 +209,22 @@ export type Place = {
   score: number
   nearby: number[]
 }
+// The hexes a town can be scored at: its strongest indie downtown or center, then
+// the ones touching it that are also in the town.
+export type Spots = {
+  // Where each town's spots begin, with the total at the end.
+  starts: ArrayLike<number>
+  hexes: ArrayLike<number>
+  // What averaging over the surroundings adds to each spot's terrain and
+  // walkability scores.
+  hills: ArrayLike<number>
+  walks: ArrayLike<number>
+}
+// Every town's score, or -1 where it is ruled out, and the spot that earned it.
+export type TownScores = { scores: Float32Array; spots: Int32Array }
 export type Towns = {
   xy: ArrayLike<number>
-  // The hex at each town's strongest indie downtown or center, or -1.
-  centers: ArrayLike<number>
-  // Terrain credit around each town, and at its center alone.
-  hills: ArrayLike<number>
-  centerHills: ArrayLike<number>
+  spots: Spots
   // The towns with lively small downtowns.
   downtowns: number[]
 }
@@ -237,33 +246,48 @@ export function milesApart(
 // Hills around towns and density anywhere are averaged this many miles out. See
 // scripts/around.mjs.
 export const aroundMiles = 3
-// Every town's score at its center, or -1 where that is ruled out.
+// Scores every town at its best spot. A town is out only if all its spots are.
 export function townScores(
   scores: Float32Array,
   prefs: Preference[],
-  { centers, hills, centerHills }: Towns,
-) {
+  { spots: { starts, hexes, hills, walks } }: Towns,
+): TownScores {
   const total = prefs.reduce((sum, p) => sum + (p.on ? p.weight : 0), 0)
-  const terrain = prefs[terrainLayer]
-  const out = new Float32Array(centers.length).fill(-1)
-  for (let town = 0; town < centers.length; town++) {
-    const i = centers[town]
-    if (i < 0 || scores[i] < 0) continue
-    const extra = terrain.on ? terrain.weight * (hills[town] - centerHills[town]) : 0
-    out[town] = scores[i] + (100 * extra) / total
+  const share = (j: number) =>
+    prefs[j].on && total ? (100 * prefs[j].weight) / total : 0
+  const terrain = share(terrainLayer),
+    walkability = share(walkabilityLayer)
+  const n = starts.length - 1
+  const best = new Float32Array(n).fill(-1)
+  const spots = new Int32Array(n).fill(-1)
+  for (let town = 0; town < n; town++) {
+    if (starts[town] < starts[town + 1]) spots[town] = starts[town]
+    for (let k = starts[town]; k < starts[town + 1]; k++) {
+      const score = scores[hexes[k]]
+      if (score < 0) continue
+      const here = Math.fround(
+        score + terrain * hills[k] + walkability * walks[k],
+      )
+      if (here <= best[town]) continue
+      best[town] = here
+      spots[town] = k
+    }
   }
-  return out
+  return { scores: best, spots }
 }
 // The best towns, given the score of every one.
 export function topPlaces(
-  scores: Float32Array,
+  { scores, spots: chosen }: TownScores,
   prefs: Preference[],
-  { xy, centers, downtowns }: Towns,
+  { xy, spots, downtowns }: Towns,
   limit = 25,
 ): Place[] {
   const towns: Place[] = []
   scores.forEach((score, town) => {
-    if (score >= 0) towns.push({ town, i: centers[town], score, nearby: [] })
+    if (score >= 0) {
+      const i = spots.hexes[chosen[town]]
+      towns.push({ town, i, score, nearby: [] })
+    }
   })
   towns.sort((a, b) => b.score - a.score || a.town - b.town)
   const closest = (list: Place[], { i }: Place) => {
@@ -307,10 +331,11 @@ export function topPlaces(
   }
   return groups
 }
-// A town's score for each layer, given the scores at its center.
-export function townRow(row: Float32Array, hills: number) {
+// A town's score for each layer, given the scores at the spot it is scored at.
+export function townRow(row: Float32Array, { hills, walks }: Spots, spot: number) {
   const next = row.slice()
-  next[terrainLayer] = hills
+  next[terrainLayer] += hills[spot]
+  next[walkabilityLayer] += walks[spot]
   return next
 }
 // Pale pink to deep tourmaline. Lightness falls at every step. The lowest step

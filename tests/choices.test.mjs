@@ -27,6 +27,7 @@ import {
   baseWeight,
   topWeight,
   townScores,
+  walkabilityLayer,
 } from '../src/score.ts'
 
 const { cities } = JSON.parse(
@@ -158,29 +159,52 @@ test('impact counts what each filter hides and what only it hides', () => {
     { states: { hides: 2, alone: 1 }, quiet: { hides: 2, alone: 1 } },
   )
 })
-// Ranks towns along the equator, where 0.06 degrees is about 4.1 miles.
-function rankTowns(scores, { lngs, on = [0], limit, ...towns }) {
+// Ranks towns along the equator, where 0.06 degrees is about 4.1 miles. Each town
+// lists the hexes it can be scored at, its center first.
+function rankTowns(scores, { lngs, on = [0], limit, towns, ...rest }) {
   const prefs = defaults().map((p, j) => ({ ...p, on: on.includes(j) }))
-  const zeros = towns.centers.map(() => 0)
+  const hexes = towns.flat()
+  const starts = [0]
+  for (const list of towns) starts.push(starts.at(-1) + list.length)
+  const zeros = hexes.map(() => 0)
   const g = {
     xy: lngs.flatMap((lng) => [lng, 0]),
     downtowns: [],
-    hills: zeros,
-    centerHills: zeros,
-    ...towns,
+    spots: { starts, hexes, hills: zeros, walks: zeros, ...rest.spots },
+    ...(rest.downtowns && { downtowns: rest.downtowns }),
   }
   const byTown = townScores(Float32Array.from(scores), prefs, g)
   return topPlaces(byTown, prefs, g, limit)
 }
-test('each town is scored at its center, and left out if that is ruled out', () => {
+test('each town is scored at its best hex, and left out if all are ruled out', () => {
   assert.deepEqual(
-    // Town 1 has a better hex next to its center.
-    rankTowns([50, -1, 99, 70], { lngs: [0, 2, 2.02, 4], centers: [0, 1, 3, -1] }),
+    rankTowns([50, -1, 99, 70, 60, -1], {
+      lngs: [0, 2, 2.02, 4, 4.02, 6],
+      // The center of town 1 is ruled out, but the hex beside it isn't.
+      towns: [[0], [1, 2], [4, 3], [5], []],
+    }),
     [
+      { town: 1, i: 2, score: 99, nearby: [] },
       { town: 2, i: 3, score: 70, nearby: [] },
       { town: 0, i: 0, score: 50, nearby: [] },
     ],
   )
+})
+test('a busy hex in a quiet town loses to steady walkability', () => {
+  const towns = {
+    lngs: [0, 0.02, 1],
+    towns: [[0, 1], [2]],
+    spots: { walks: [0, -0.3, 0] },
+  }
+  // Averaged with its neighbors, the 90 is worth 60.
+  assert.deepEqual(
+    rankTowns([65, 90, 80], { ...towns, on: [walkabilityLayer] }),
+    [
+      { town: 1, i: 2, score: 80, nearby: [] },
+      { town: 0, i: 0, score: 65, nearby: [] },
+    ],
+  )
+  assert.equal(rankTowns([65, 90, 80], towns)[0].score, 90)
 })
 test('averages cover the hexes around each one and skip missing data', () => {
   // The third hex is over three miles from the first, but not the second.
@@ -195,9 +219,8 @@ test('averages cover the hexes around each one and skip missing data', () => {
 test('a town gets the hills around it, only while they count', () => {
   const towns = {
     lngs: [0, 1],
-    centers: [0, 1],
-    hills: [0.5, 0.4],
-    centerHills: [0.2, 0.4],
+    towns: [[0], [1]],
+    spots: { hills: [0.3, 0] },
   }
   // Half the weight, so 30 points more terrain adds 15.
   const [hilly, flat] = rankTowns([60, 70], { ...towns, on: [0, terrainLayer] })
@@ -212,7 +235,7 @@ test('a town gets the hills around it, only while they count', () => {
 test('towns within five miles share an entry, even once the list is full', () => {
   const towns = {
     lngs: [0, 0.06, 0.08, 0.13, 1],
-    centers: [0, 1, 2, 3, 4],
+    towns: [[0], [1], [2], [3], [4]],
   }
   const scores = [90, 80, 70, 60, 50]
   // The third is out of the first's reach, though the second is close to both.
@@ -229,7 +252,7 @@ test('towns within five miles share an entry, even once the list is full', () =>
 test('a downtown lists its neighbors at its own score while indie towns count', () => {
   const towns = {
     lngs: [0, 0.04, 0.3],
-    centers: [0, 1, 2],
+    towns: [[0], [1], [2]],
     downtowns: [1],
   }
   assert.deepEqual(rankTowns([90, 70, 80], { ...towns, on: [livelyLayer] }), [

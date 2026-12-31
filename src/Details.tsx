@@ -72,6 +72,7 @@ type HexProps = {
 export default function Detail({
   place,
   town,
+  townSpot,
   townScore,
   saved,
   save,
@@ -79,17 +80,24 @@ export default function Detail({
   ...hex
 }: HexProps & {
   place: number
-  // The town these details stand for, or -1, and its score under these settings.
+  // The town these details stand for, or -1, the hex it is
+  // scored at, and its score under these settings.
   town: number
+  townSpot: number
   townScore: number
   saved: boolean
   save: () => void
   close: () => void
 }) {
   const { g, i } = hex
-  const centered = town >= 0 && g.centers[town] === i
-  // Averaging the hills is all that sets a town's score apart from its center's.
-  const averaged = centered && hex.settings.prefs[terrainLayer].on
+  const centered = town >= 0 && (g.centers[town] === i || townSpot === i)
+  // What a town's score averages, which is why it can differ from this hex's.
+  const { prefs } = hex.settings
+  const averages = [
+    ...(prefs[walkabilityLayer].on ? ['walkability with the areas around it'] : []),
+    ...(prefs[terrainLayer].on ? [`hills within ${aroundMiles} miles`] : []),
+  ].join(' and ')
+  const averaged = centered && (!!averages || townSpot !== i)
   const { details: loaded, failed, retry } = useDetails(g, i)
   const { lively } = hex
   const details = useMemo(
@@ -145,7 +153,8 @@ export default function Detail({
           <div>
             <strong>Town score</strong>
             <p>
-              Averages hills within {aroundMiles} miles
+              {townSpot === i ? 'Scored here' : 'Scored at a better area next door'}
+              {averages && `, averaging ${averages}`}
             </p>
           </div>
           <div>

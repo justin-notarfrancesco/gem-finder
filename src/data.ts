@@ -13,6 +13,8 @@ import {
   type Place,
   type Preference,
   type Result,
+  type Spots,
+  type TownScores,
 } from './score'
 import type { Impact } from './impact'
 import { presets, type PresetKey } from './presets'
@@ -53,14 +55,13 @@ export type Grid = Manifest & {
   counties: Label[]
   towns: Town[]
   search: Int32Array
-  // The hex each town is scored at, or -1.
+  // The hex at each town's strongest indie downtown or center, or -1.
   centers: Int32Array
-  // What surrounds each town. See scripts/around.mjs.
-  hills: Float64Array
-  centerHills: Float64Array
+  // Everywhere each town can be scored. The first is its center.
+  spots: Spots
   // These arrive when something needs them. See plan.ts.
   results: Partial<Record<PresetKey, Result>>
-  townResults: Partial<Record<PresetKey, Float32Array>>
+  townResults: Partial<Record<PresetKey, TownScores>>
   scores?: Float32Array
   values: Float32Array
   urban?: UrbanIndex
@@ -75,7 +76,7 @@ export type Grid = Manifest & {
   arrived: Set<ColumnFile>
 }
 async function get(name: string, init?: RequestInit) {
-  const r = await fetch('/data/' + name + '?v=towns-18', init)
+  const r = await fetch('/data/' + name + '?v=towns-19', init)
   if (!r.ok || r.headers.get('Content-Type')?.includes('text/html'))
     throw Error(name + ' unavailable')
   return r
@@ -117,6 +118,18 @@ function finished(g: Manifest, key: PresetKey, shown: Uint32Array): Result {
   return { scores: fromShown(shown), top, count, total }
 }
 
+// The ready-made score of every town, and which of its spots earned it.
+const townsFrom = (
+  { starts }: Spots,
+  shown: Uint32Array,
+  picks: Uint32Array,
+): TownScores => ({
+  scores: fromShown(shown),
+  spots: Int32Array.from(picks, (pick, town) =>
+    starts[town] < starts[town + 1] ? starts[town] + pick : -1,
+  ),
+})
+
 export async function load(): Promise<Grid> {
   const [manifest, core, { cities, counties }, towns, targets, townColumns] =
     await Promise.all([
@@ -129,14 +142,21 @@ export async function load(): Promise<Grid> {
     ])
   const n = manifest.count
   const [cells, city, county, shown] = core
+  const [sizes, townsShown, picks, hexes, hills, walks] = townColumns
+  const starts = new Int32Array(cities.length + 1)
+  sizes.forEach((size, town) => (starts[town + 1] = starts[town] + size))
   if (
     core.some((column) => column.length !== n) ||
     targets.byteLength !== 4 * cities.length ||
-    townColumns.some((column) => column.length !== cities.length)
+    [sizes, townsShown, picks].some((c) => c.length !== cities.length) ||
+    [hexes, hills, walks].some((c) => c.length !== starts[cities.length])
   )
     throw Error('Dataset mismatch')
+  // Stored as whole ten-thousandths, which can be negative.
+  const share = (column: Uint32Array) =>
+    Float64Array.from(column, (v) => (v | 0) / 10000)
+  const spots = { starts, hexes, hills: share(hills), walks: share(walks) }
   const { key } = presets[0]
-  const [centers, hills, centerHills, townsShown] = townColumns
   const later = () => ({ tenths: new Uint32Array(0) })
   return {
     ...manifest,
@@ -149,12 +169,12 @@ export async function load(): Promise<Grid> {
     counties,
     towns,
     search: new Int32Array(targets),
-    // Stored one higher, so 0 can mean none.
-    centers: Int32Array.from(centers, (v) => v - 1),
-    hills: Float64Array.from(hills, (v) => v / 10000),
-    centerHills: Float64Array.from(centerHills, (v) => v / 10000),
+    centers: Int32Array.from(sizes, (size, town) =>
+      size ? hexes[starts[town]] : -1,
+    ),
+    spots,
     results: { [key]: finished(manifest, key, shown) },
-    townResults: { [key]: fromShown(townsShown) },
+    townResults: { [key]: townsFrom(spots, townsShown, picks) },
     values: new Float32Array(n * layerCount),
     water: {
       ocean: later(),
@@ -202,7 +222,7 @@ async function fetchColumn(g: Grid, file: ColumnFile) {
     g.lively = { index, tenths, file: names }
   }
   else {
-    const [column, byTown] = await columns(file)
+    const [column, townsShown, picks] = await columns(file)
     if (column.length !== g.n) throw Error(file + ' mismatch')
     const [kind, name] = file.split('-')
     if (kind === 'layer') {
@@ -216,7 +236,7 @@ async function fetchColumn(g: Grid, file: ColumnFile) {
     } else if (kind === 'preset') {
       const key = name as PresetKey
       g.results[key] = finished(g, key, column)
-      g.townResults[key] = fromShown(byTown)
+      g.townResults[key] = townsFrom(g.spots, townsShown, picks)
     } else if (kind === 'shore') {
       const { inland, ...open } = g.water
       const shores: Record<string, { tenths: ArrayLike<number> }> = {
@@ -397,6 +417,7 @@ export function useApart(
   // Scores by hex and layer, under the current settings.
   values: Float32Array,
   places: Place[],
+  byTown: TownScores,
   prefs: Preference[],
   readyMade: Apart[] | undefined,
   scored: boolean,
@@ -408,12 +429,13 @@ export function useApart(
       places.map((p) =>
         townRow(
           values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
-          g.hills[p.town],
+          g.spots,
+          byTown.spots[p.town],
         ),
       ),
       prefs,
     )
-  }, [values, places, prefs, readyMade, scored])
+  }, [values, places, byTown, prefs, readyMade, scored])
   const [loaded, setLoaded] = useState<{ places: Place[]; apart: Apart[] }>()
   useEffect(() => {
     if (known || !open) return
@@ -424,7 +446,8 @@ export function useApart(
         const row = p.i % g.chunk
         return townRow(
           values.subarray(row * layerCount, (row + 1) * layerCount),
-          g.hills[p.town],
+          g.spots,
+          byTown.spots[p.town],
         )
       }),
     ).then(

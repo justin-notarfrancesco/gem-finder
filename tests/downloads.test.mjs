@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { gridDisk } from 'h3-js'
 import { decodeColumns, encodeColumns } from '../src/columns.ts'
 import { buildGeometry, cellHex, cellNumber, origin } from '../src/geometry.ts'
 import { plan } from '../src/plan.ts'
@@ -43,11 +44,20 @@ const g = JSON.parse(read('public/data', 'grid.json'))
 const { count: n, vertices, scale } = JSON.parse(read('data', 'grid.json'))
 const grid = source('grid.bin')
 const [cells, city, county, opening] = packed('core')
-const [centerColumn, hillColumn, ownColumn, openingTowns] =
+const [sizes, openingTowns, openingPicks, spotHexes, spotHills, spotWalks] =
   packed('centers')
-const centers = Int32Array.from(centerColumn, (v) => v - 1)
-const hills = Float64Array.from(hillColumn, (v) => v / 10000)
-const centerHills = Float64Array.from(ownColumn, (v) => v / 10000)
+const starts = [0]
+for (const size of sizes) starts.push(starts.at(-1) + size)
+const share = (column) => Float64Array.from(column, (v) => (v | 0) / 10000)
+const spots = {
+  starts,
+  hexes: spotHexes,
+  hills: share(spotHills),
+  walks: share(spotWalks),
+}
+const centers = Int32Array.from(sizes, (size, t) =>
+  size ? spotHexes[starts[t]] : -1,
+)
 const raw = new Float32Array(source('raw.bin'))
 const metrics = new Float32Array(source('metrics.bin'))
 const values = new Float32Array(n * layerCount)
@@ -140,9 +150,9 @@ test('ready-made presets show the same scores, order and count as scoring them',
       ),
     )
     const { scores, ...rest } = exact
-    const [shown, townsShown] = k
+    const [shown, townsShown, picks] = k
       ? packed('preset-' + key)
-      : [opening, openingTowns]
+      : [opening, openingTowns, openingPicks]
     // The counts have to match what the app would work out with every file.
     const impact = impactOf(
       {
@@ -164,7 +174,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
         climate: climateDefaults(),
       },
     )
-    const towns = { xy, centers, hills, centerHills, downtowns: g.downtowns }
+    const towns = { xy, spots, downtowns: g.downtowns }
     const byTown = townScores(scores, prefs, towns)
     const places = topPlaces(byTown, prefs, towns)
     assert.deepEqual(g.presets[k], {
@@ -175,7 +185,8 @@ test('ready-made presets show the same scores, order and count as scoring them',
         places.map((p) =>
           townRow(
             values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
-            hills[p.town],
+            spots,
+            byTown.spots[p.town],
           ),
         ),
         prefs,
@@ -188,11 +199,22 @@ test('ready-made presets show the same scores, order and count as scoring them',
     }
     // A town on the list is never gray on the map.
     for (const p of places) assert.ok(shown[p.i], `${key} ${p.town}`)
-    byTown.forEach((exact, t) => {
+    byTown.scores.forEach((exact, t) => {
       const score = townsShown[t] ? (townsShown[t] - 1) / 10 : -1
       if (score.toFixed(1) !== exact.toFixed(1)) assert.fail(`${key} town ${t}`)
+      const spot = sizes[t] ? starts[t] + picks[t] : -1
+      if (spot !== byTown.spots[t]) assert.fail(`${key} spot of town ${t}`)
     })
   })
+})
+test('towns are scored at their center or a hex touching it in the same town', () => {
+  const at = (i) => cellHex(cells[i])
+  for (let t = 0; t < sizes.length; t += 7) {
+    const [center, ...rest] = spotHexes.subarray(starts[t], starts[t + 1])
+    const near = new Set(rest.length ? gridDisk(at(center), 1) : [])
+    for (const i of rest)
+      if (!near.has(at(i)) || city[i] !== t) assert.fail(`town ${t} hex ${i}`)
+  }
 })
 test('mountain towns are mostly indie downtowns, and cities are scored downtown', () => {
   const { cities } = JSON.parse(read('data', 'labels.json'))

@@ -11,15 +11,19 @@ import {
   aroundMiles,
   displayOrder,
   names,
+  layerCount,
   terrainLayer,
+  walkabilityLayer,
+  walkPoints,
   type Preference,
   type Result,
+  type TownScores,
 } from './score'
 import { densityAt } from './towns'
 import { closestShore, waterDefaults } from './water'
 
 const most = 4
-const scoreMark = ({ scores, result }: Props, town: number) =>
+const scoreMark = ({ byTown: { scores }, result }: Props, town: number) =>
   scores[town] >= 0 ? (
     <Grade score={scores[town]} />
   ) : (
@@ -30,7 +34,7 @@ type Props = {
   g: Grid
   result: Result
   // Every town's score under the current settings.
-  scores: Float32Array
+  byTown: TownScores
   prefs: Preference[]
   // Scores under someone's own town limits, if any.
   lively?: Lively
@@ -119,8 +123,12 @@ function Compare({
   close,
   ...props
 }: Props & { picked: number[]; close: () => void }) {
-  const { g, prefs, lively } = props
-  const centers = picked.map((town) => g.centers[town])
+  const { g, prefs, lively, byTown } = props
+  const { hexes, hills, walks } = g.spots
+  const centers = picked.map((town) => hexes[byTown.spots[town]])
+  // A town's own score for a layer that averages its surroundings.
+  const around = (d: Details, row: number, j: number, extra: number) =>
+    d.values[row * layerCount + j] + extra
   const [details, setDetails] = useState<Details[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -146,8 +154,10 @@ function Compare({
       names[j] + (prefs[j].on ? '' : ' (off)'),
       (d, row, town) =>
         j === terrainLayer
-          ? `hillier than ${Math.floor(g.hills[town] * 100)}% of areas`
-          : phrase(d, row, j),
+          ? `hillier than ${Math.floor(100 * around(d, row, j, hills[byTown.spots[town]]))}% of areas`
+          : j === walkabilityLayer && d.raw[row * layerCount + j] >= 0
+            ? `${walkPoints(around(d, row, j, walks[byTown.spots[town]])).toFixed(0)} out of 100`
+            : phrase(d, row, j),
     ]),
     [
       'Nearest major airport',
@@ -204,7 +214,8 @@ function Compare({
           </table>
           <p className="muted">
             Hilly terrain and people per square mile are averages within{' '}
-            {aroundMiles} miles of each town center.
+            {aroundMiles} miles. Walkability averages each town’s best area with
+            the ones touching it.
           </p>
         </div>
       ) : (

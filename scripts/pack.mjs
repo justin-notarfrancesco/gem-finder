@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { gunzipSync, gzip } from 'node:zlib'
-import { latLngToCell } from 'h3-js'
+import { gridDisk, latLngToCell } from 'h3-js'
 import { encodeColumns } from '../src/columns.ts'
 import { cellNumber } from '../src/geometry.ts'
 import { presets, startingPrefs } from '../src/presets.ts'
@@ -21,6 +21,7 @@ import {
   topPlaces,
   townRow,
   townScores,
+  walkabilityLayer,
 } from '../src/score.ts'
 import { averagesAround } from './around.mjs'
 import { countImpact, needMasks } from '../src/impact.ts'
@@ -144,16 +145,39 @@ const [hillsAround, peopleAround] = averagesAround(xy, [
 towns[2] = Uint16Array.from(peopleAround, (v) =>
   Number.isNaN(v) ? none : Math.ceil(v),
 )
-const townColumns = [
-  centers.map((i) => (i < 0 ? 0 : steps(hillsAround[i]))),
-  centers.map((i) => (i < 0 ? 0 : steps(terrainAt(i)))),
+// A hex with its neighbors on the map, itself first.
+const touching = (i) => [
+  i,
+  ...gridDisk(ids[i].toString(16), 1)
+    .map((h) => position.get(BigInt('0x' + h)))
+    .filter((k) => k !== undefined && k !== i),
 ]
+const walkAt = (i) => values[i * layerCount + walkabilityLayer]
+// Walkability averaged over a hex and the ones touching it, so a single busy hex
+// can't stand for a quiet town. Missing data is skipped.
+function walkAround(i) {
+  const known = touching(i).filter((k) => raw[k * layerCount + walkabilityLayer] >= 0)
+  return known.reduce((sum, k) => sum + walkAt(k), 0) / known.length
+}
+const spotLists = centers.map((i, town) =>
+  i < 0 ? [] : touching(i).filter((k) => k === i || city[k] === town),
+)
+const spotHexes = spotLists.flat()
+const spotHills = spotHexes.map((i) => steps(hillsAround[i] - terrainAt(i)))
+const spotWalks = spotHexes.map((i) =>
+  raw[i * layerCount + walkabilityLayer] < 0 ? 0 : steps(walkAround(i) - walkAt(i)),
+)
+const starts = [0]
+for (const list of spotLists) starts.push(starts.at(-1) + list.length)
 const townData = {
   xy,
-  centers,
   downtowns,
-  hills: townColumns[0].map((v) => v / 10000),
-  centerHills: townColumns[1].map((v) => v / 10000),
+  spots: {
+    starts,
+    hexes: spotHexes,
+    hills: spotHills.map((v) => v / 10000),
+    walks: spotWalks.map((v) => v / 10000),
+  },
 }
 
 // The opening view: hexes, place names and the finished map for the first preset.
@@ -179,7 +203,8 @@ const results = presets.map(({ key, settings }) => {
       places.map((p) =>
         townRow(
           values.subarray(p.i * layerCount, (p.i + 1) * layerCount),
-          townData.hills[p.town],
+          townData.spots,
+          byTown.spots[p.town],
         ),
       ),
       prefs,
@@ -198,6 +223,9 @@ const shown = (scores) =>
   Uint16Array.from(scores, (v) =>
     v < 0 ? 0 : 1 + Math.round(Number(v.toFixed(1)) * 10),
   )
+// Which of a town's spots each one is scored at, counting from its first.
+const picks = ({ spots }) =>
+  Array.from(spots, (k, town) => (k < 0 ? 0 : k - starts[town]))
 save(
   'core.bin',
   encodeColumns(
@@ -212,7 +240,11 @@ save(
 )
 
 for (const result of results.slice(1))
-  save(`preset-${result.key}.bin`, encodeColumns([shown(result.scores), shown(result.byTown)]))
+  save(`preset-${result.key}.bin`, encodeColumns([
+    shown(result.scores),
+    shown(result.byTown.scores),
+    picks(result.byTown),
+  ]))
 
 // Percentile layers are whole numbers of half ranks, and library and coffee scores
 // are thousandths. Both compress better than decimals. The others keep their exact
@@ -253,9 +285,12 @@ saveJson('grid.json', {
 save(
   'centers.bin',
   encodeColumns([
-    centers.map((i) => i + 1),
-    ...townColumns,
-    shown(results[0].byTown),
+    spotLists.map((list) => list.length),
+    shown(results[0].byTown.scores),
+    picks(results[0].byTown),
+    spotHexes,
+    spotHills,
+    spotWalks,
   ]),
 )
 save('airport.bin', encodeColumns([airportTenths]))

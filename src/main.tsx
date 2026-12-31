@@ -284,6 +284,8 @@ function App({ g }: { g: Grid }) {
     () => readyMade?.places ?? topPlaces(byTown, drawn.prefs, g),
     [g, readyMade, byTown, drawn.prefs],
   )
+  // The hex each town is scored at under these settings.
+  const spotOf = (t: number) => g.spots.hexes[byTown.spots[t]] ?? -1
   // The town the open details stand for: the one picked, else the listed one
   // centered there, else the one the hex goes by.
   const town =
@@ -296,6 +298,7 @@ function App({ g }: { g: Grid }) {
     g,
     values,
     places,
+    byTown,
     drawn.prefs,
     readyMade?.apart,
     scored,
@@ -619,9 +622,9 @@ function App({ g }: { g: Grid }) {
             prefs={drawn.prefs}
             lively={lively}
             saved={saved}
-            scores={byTown}
-            selected={selected === g.centers[town] ? town : -1}
-            choose={(t) => choose(g.centers[t], true, -1, t)}
+            byTown={byTown}
+            selected={town >= 0 && selected === spotOf(town) ? town : -1}
+            choose={(t) => choose(spotOf(t), true, -1, t)}
             remove={toggleSaved}
           />
         </div>
@@ -684,7 +687,8 @@ function App({ g }: { g: Grid }) {
             lively={lively}
             place={place}
             town={town}
-            townScore={byTown[town]}
+            townSpot={spotOf(town)}
+            townScore={byTown.scores[town]}
             g={g}
             i={selected}
             result={result}
