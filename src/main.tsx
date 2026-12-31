@@ -127,7 +127,7 @@ function App({ g }: { g: Grid }) {
   const [opening] = useState(() => readAddress(g, states))
   const [choices, setChoices] = useState(opening.choices)
   const [tab, setTab] = useState<Tab>('filters')
-  const [selected, select] = useState(opening.selected),
+  const [opened, select] = useState(opening.selected),
     [place, setPlace] = useState(-1),
     // The town picked from a list or search, or -1 for a hex on the map.
     [picked, setPicked] = useState(-1),
@@ -146,8 +146,8 @@ function App({ g }: { g: Grid }) {
     if (tab !== 'filters') viewed(`/${tab}`)
   }, [tab])
   useEffect(() => {
-    if (selected >= 0) viewed('/place')
-  }, [selected])
+    if (opened >= 0) viewed('/place')
+  }, [opened])
   useEffect(() => {
     if (choices !== opening.choices) viewed('/settings')
   }, [choices])
@@ -286,6 +286,9 @@ function App({ g }: { g: Grid }) {
   )
   // The hex each town is scored at under these settings.
   const spotOf = (t: number) => g.spots.hexes[byTown.spots[t]] ?? -1
+  // An open town stays at the hex it is scored at when the settings move it.
+  const spot = picked < 0 ? -1 : spotOf(picked)
+  const selected = opened < 0 || spot < 0 ? opened : spot
   // The town the open details stand for: the one picked, else the listed one
   // centered there, else the one the hex goes by.
   const town =
@@ -370,6 +373,8 @@ function App({ g }: { g: Grid }) {
   // Whether closing the current place should bring back the phone panel.
   const cameFromSheet = useRef(false)
   function choose(i: number, zoom = false, place = -1, town = place) {
+    // A town opens where it is scored, so search and Top 25 agree.
+    if (town >= 0 && spotOf(town) >= 0) i = spotOf(town)
     // Moving on to another place keeps the way back.
     cameFromSheet.current =
       i >= 0 && (sheet || (selected >= 0 && cameFromSheet.current))
@@ -572,7 +577,7 @@ function App({ g }: { g: Grid }) {
         <div {...panelProps('top')}>
           <div className="section-title row">
             <h2>Top {places.length === 25 ? '25 ' : ''}towns</h2>
-            <span className="muted">Town score</span>
+            <span className="muted">Gem score</span>
           </div>
           {places.length > 1 && (
             <p className="section-note">
@@ -614,7 +619,7 @@ function App({ g }: { g: Grid }) {
         <div {...panelProps('saved')}>
           <div className="section-title row">
             <h2>Saved towns</h2>
-            {saved.length > 0 && <span className="muted">Town score</span>}
+            {saved.length > 0 && <span className="muted">Gem score</span>}
           </div>
           <Saved
             g={g}

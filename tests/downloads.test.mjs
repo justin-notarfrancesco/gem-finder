@@ -13,6 +13,7 @@ import {
   aroundMiles,
   airportDefaults,
   calculate,
+  contributions,
   distanceLayers,
   farthestNeed,
   hide,
@@ -200,6 +201,16 @@ test('ready-made presets show the same scores, order and count as scoring them',
     // A town on the list is never gray on the map.
     for (const p of places) assert.ok(shown[p.i], `${key} ${p.town}`)
     byTown.scores.forEach((exact, t) => {
+      if (exact >= 0) {
+        // The breakdown in a town's details adds up to its score.
+        const spot = byTown.spots[t]
+        const at = spots.hexes[spot] * layerCount
+        const row = townRow(values.subarray(at, at + layerCount), spots, spot)
+        const points = contributions(row, 0, prefs, rest.total, exact)
+        const sum = points.reduce((a, b) => a + b, 0)
+        if (sum.toFixed(1) !== (Math.round(exact * 10) / 10).toFixed(1))
+          assert.fail(`${key} breakdown of town ${t}`)
+      }
       const score = townsShown[t] ? (townsShown[t] - 1) / 10 : -1
       if (score.toFixed(1) !== exact.toFixed(1)) assert.fail(`${key} town ${t}`)
       const spot = sizes[t] ? starts[t] + picks[t] : -1

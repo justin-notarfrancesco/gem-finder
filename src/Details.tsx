@@ -91,21 +91,27 @@ export default function Detail({
 }) {
   const { g, i } = hex
   const centered = town >= 0 && (g.centers[town] === i || townSpot === i)
-  // What a town's score averages, which is why it can differ from this hex's.
+  // A town shows the score that ranks it, which averages some layers over the
+  // areas around this hex. A ruled-out town is explained by the hex itself.
+  const scored = townSpot === i && townScore >= 0
   const { prefs } = hex.settings
-  const averages = [
-    ...(prefs[walkabilityLayer].on ? ['walkability with the areas around it'] : []),
-    ...(prefs[terrainLayer].on ? [`hills within ${aroundMiles} miles`] : []),
-  ].join(' and ')
-  const averaged = centered && (!!averages || townSpot !== i)
+  const averages = scored
+    ? [
+        ...(prefs[walkabilityLayer].on
+          ? ['walkability with the areas touching this one']
+          : []),
+        ...(prefs[terrainLayer].on ? [`hills within ${aroundMiles} miles`] : []),
+      ].join(' and ')
+    : ''
   const { details: loaded, failed, retry } = useDetails(g, i)
   const { lively } = hex
-  const details = useMemo(
-    () => loaded && detailsWith(loaded, i - (i % g.chunk), lively),
-    [loaded, i, g, lively],
-  )
+  const details = useMemo(() => {
+    const d = loaded && detailsWith(loaded, i - (i % g.chunk), lively)
+    return d && scored ? around(d, g, town, i) : d
+  }, [loaded, i, g, lively, scored, town])
   const shared = place >= 0 && place !== g.city[i]
-  const score = hex.result.scores[i]
+  const own = hex.result.scores[i]
+  const score = scored ? townScore : own
   const title = shared
     ? g.cities[place].join(', ')
     : centered
@@ -148,28 +154,16 @@ export default function Detail({
         )}
         <CopyLink />
       </div>
-      {averaged && (
-        <div className="scoreline town">
-          <div>
-            <strong>Town score</strong>
-            <p>
-              {townSpot === i ? 'Scored here' : 'Scored at a better area next door'}
-              {averages && `, averaging ${averages}`}
-            </p>
-          </div>
-          <div>
-            {townScore >= 0 ? (
-              <Grade score={townScore} />
-            ) : (
-              <strong>{hex.result.total ? 'Ruled out' : 'Not scored'}</strong>
-            )}
-          </div>
-        </div>
-      )}
       <div className="scoreline">
-        <strong>
-          {averaged ? 'This area' : 'Gem score'}
-        </strong>
+        <div>
+          <strong>Gem score</strong>
+          {averages && own >= 0 && grade(own) !== grade(score) && (
+            <p>
+              Averages {averages}. On its own, this area gets {grade(own)}, its
+              color on the map.
+            </p>
+          )}
+        </div>
         <div>
           {score >= 0 ? (
             <Grade score={score} />
@@ -181,7 +175,7 @@ export default function Detail({
         </div>
       </div>
       {details ? (
-        <Facts {...hex} d={details} />
+        <Facts {...hex} d={details} score={score} averages={averages} />
       ) : (
         <p className="pending" role="status">
           {failed ? (
@@ -198,6 +192,21 @@ export default function Detail({
       )}
     </aside>
   )
+}
+// The details with a town's averaged layers in place of its hex's own.
+function around(d: Details, g: Grid, town: number, i: number): Details {
+  const { starts, hexes, hills, walks } = g.spots
+  let k = starts[town]
+  while (hexes[k] !== i) k++
+  const at = (i % g.chunk) * layerCount
+  const values = d.values.slice(),
+    raw = d.raw.slice()
+  values[at + terrainLayer] += hills[k]
+  if (raw[at + walkabilityLayer] >= 0) {
+    values[at + walkabilityLayer] += walks[k]
+    raw[at + walkabilityLayer] = 1 + 19 * values[at + walkabilityLayer]
+  }
+  return { ...d, values, raw }
 }
 function CopyLink() {
   const [state, setState] = useState('')
@@ -293,7 +302,9 @@ function Facts({
   i,
   result,
   d,
-}: HexProps & { d: Details }) {
+  score,
+  averages,
+}: HexProps & { d: Details; score: number; averages: string }) {
   const {
     prefs,
     urban,
@@ -316,11 +327,13 @@ function Facts({
   const density = densityAt(d.smallTowns, row)
   const missesQuiet =
     quiet.enabled && (density === undefined || density > quiet.people)
-  const score = result.scores[i]
   const pts = contributions(d.values, row, prefs, result.total, score)
-  const walk = prefs[walkabilityLayer]
   const k = row * layerCount + walkabilityLayer
-  const missesWalk = belowMinimum(d.values[k], g.floors, walkabilityLayer, walk)
+  // Limits apply to the hex itself, so a place with a score meets them all.
+  const falls = (j: number) =>
+    score < 0 &&
+    belowMinimum(d.values[row * layerCount + j], g.floors, j, prefs[j])
+  const missesWalk = falls(walkabilityLayer)
   const why =
     score < 0
       ? reasons(
@@ -516,14 +529,7 @@ function Facts({
             <span>{rawText(d.raw[row * layerCount + j], j)}</span>
             <span
               className={
-                belowMinimum(
-                  d.values[row * layerCount + j],
-                  g.floors,
-                  j,
-                  prefs[j],
-                )
-                  ? 'miss'
-                  : ''
+                falls(j) ? 'miss' : ''
               }
             >
               {(100 * credit(d.values[row * layerCount + j])).toFixed(1)}
@@ -545,6 +551,12 @@ function Facts({
           </div>
         )}
         </div>
+        {averages && (
+          <p className="muted">
+            Averages {averages}.
+            {prefs[terrainLayer].on && ' The meters are for this area alone.'}
+          </p>
+        )}
         <p className="detail-id">Map cell {cellHex(g.cells[i])}</p>
       </details>
     </>

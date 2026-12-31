@@ -149,7 +149,7 @@ function Compare({
     }
   }, [])
   const rows: [string, (d: Details, row: number, town: number) => ReactNode][] = [
-    ['Town score', (_d, _row, town) => scoreMark(props, town)],
+    ['Gem score', (_d, _row, town) => scoreMark(props, town)],
     ...displayOrder.map((j): (typeof rows)[number] => [
       names[j] + (prefs[j].on ? '' : ' (off)'),
       (d, row, town) =>
