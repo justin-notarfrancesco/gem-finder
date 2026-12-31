@@ -602,7 +602,7 @@ function App({ g }: { g: Grid }) {
                     <strong>{townName(g, p.town)}</strong>
                     <small>
                       {p.nearby.length
-                        ? `With ${nearbyNames(g, p)}`
+                        ? `with ${nearbyNames(g, p)}`
                         : county(g, p.i)}
                     </small>
                     {apartText(apart[k]) && (
