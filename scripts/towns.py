@@ -14,11 +14,15 @@ from cafes import plain
 from grid import CACHE, OUT, read_shapes, sphere
 from indie import (
     EXHIBITS,
+    COOP_SHOPS,
     EXHIBITS_APART,
+    NIGHTLIFE_APART,
     SHARE_WORD,
     full_name,
     is_exhibit,
+    is_musical,
     kind_of,
+    same_night_spot,
     same_place,
     share_word,
 )
@@ -100,6 +104,27 @@ def same_venue(a, b, close):
     return len(short) >= 5 and short in long or close and a[2] != b[2]
 
 
+def osm(name):
+    return json.loads((CACHE / name).read_text())["elements"]
+
+
+def confirmed(venues):
+    """Leave out music venues that nothing but Overture's category says are any."""
+    spots = [(el.get("center", el), el["tags"]["name"]) for el in osm("nightlife-osm.json")]
+    tree = cKDTree(sphere(np.array([(p["lon"], p["lat"]) for p, _ in spots])))
+    names = [full_name(name) for _, name in spots]
+    near = tree.query_ball_point(
+        sphere(np.array([v[:2] for v in venues])), chord(NIGHTLIFE_APART)
+    )
+    return [
+        v
+        for v, around in zip(venues, near)
+        if v[3] != "music venue"
+        or is_musical(v[2])
+        or any(same_night_spot(full_name(v[2]), names[i]) for i in around)
+    ]
+
+
 def extra_exhibits(found, xyz, mapped):
     """All but one building of each open-air museum."""
     spots = np.array([i for i in range(mapped) if is_exhibit(*found[i][2:4])])
@@ -114,10 +139,12 @@ def extra_exhibits(found, xyz, mapped):
 
 def independents():
     found = []
-    elements = [
-        el
-        for name in ("towns-osm.json", "museums-osm.json")
-        for el in json.loads((CACHE / name).read_text())["elements"]
+    elements = osm("towns-osm.json") + osm("museums-osm.json")
+    # Food co-ops are mapped as supermarkets.
+    elements += [
+        {**el, "tags": {"name": el["tags"]["name"], "shop": "health_food"}}
+        for el in osm("coops-osm.json")
+        if el["tags"]["shop"] in COOP_SHOPS
     ]
     # A place with tags from both queries is in both files.
     for el in {(el["type"], el["id"]): el for el in elements}.values():
@@ -144,7 +171,7 @@ def independents():
       and title is not null order by confidence desc,lon,lat,title"""
     ).fetchall()
     listed = [(*v[:3], kind_of(v[2], VENUES[v[3]])) for v in venues]
-    found += [v for v in listed if v[3]]
+    found += confirmed([v for v in listed if v[3]])
     xyz = sphere(np.array([v[:2] for v in found]))
     records = [
         (normalize(v[2]), v[3], i < mapped, v[3] == "books" and book_core(v[2]))

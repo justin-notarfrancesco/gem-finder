@@ -26,6 +26,14 @@ nwr["craft"~"^(brewery|winery|distillery|cider)$"]["name"]{BBOX};
 nwr["tourism"="museum"]["name"]{BBOX};
 nwr["shop"="gift"]["name"]{BBOX};
 """,
+    # Only used to confirm music venues that Overture lists.
+    "nightlife-osm.json": f"""
+nwr["amenity"~"^(bar|pub|nightclub|music_venue|events_venue)$"]["name"]{BBOX};
+nwr["live_music"]["live_music"!="no"]["name"]{BBOX};
+""",
+    "coops-osm.json": f"""
+nwr["shop"]["name"~"co-?op([^a-z]|$)|cooperative",i]{BBOX};
+""",
     "cafes-osm.json": f"""
 nwr["amenity"="cafe"]["name"]{BBOX};
 nwr["shop"="coffee"]["name"]{BBOX};

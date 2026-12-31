@@ -64,7 +64,7 @@ CHAINS = either(
 )
 
 # Not the kind of place its category says, or not one a visitor would go for.
-THEATER = r"theat(er|re)|playhouse|opera house|performing arts (center|centre)"
+THEATER = r"theat(er|re)|playhouse|opera house|performing arts (center|centre)|(center|centre|hall) for (the )?performing arts"
 NOT = {
     # College and textbook stores, church reading rooms, and offices.
     "books": either(
@@ -137,15 +137,48 @@ def kind_of(name, kind):
     name = words(name)
     if CHAINS.search(name):
         return None
-    # Overture files many theaters as music venues and record shops as gift shops.
+    # Overture files many theaters as music venues, and record shops as either
+    # those or gift shops.
     if kind == "music venue" and re.search(THEATER, name):
         kind = "theater"
     elif kind == "music venue" and re.search(r"\bcinemas?\b", name):
         kind = "cinema"
-    elif kind == "gifts" and RECORDS.search(name):
+    elif kind == "music venue" and re.search(r"\b(center|centre) for the arts\b", name):
+        kind = "arts center"
+    elif kind in ("gifts", "music venue") and RECORDS.search(name):
         kind = "music"
     unfit = NOT.get(kind)
     return None if unfit and unfit.search(name) else kind
+
+
+# Overture files offices, squares, statues and halls for hire as music venues. One counts
+# only if its name says music or nightlife or OpenStreetMap has a bar, club or venue by that
+# name within this many miles.
+MUSICAL = re.compile(
+    r"\b(music|concerts?|recital|jazz|blues|opry|honky ?tonks?|live|listening rooms?|(piano|pickin|music) parlor|parlor room|speakeasy|songwriters?"
+    r"|acoustic|sound ?stage|cabaret|piano bar|dueling pianos?|rock club|jukes?|juke joint"
+    r"|open mic|lounge|tavern|saloon|night ?club|supper club|bar|pub|coffee ?house|roadhouse|levitt)\b"
+    r"(?!.*\b(departments?|building|hall of fame|museum|row|formal|friends|publishing|group|therapy"
+    r"|inc|llc|series|studios?|camps?)\b)"
+)
+NOT_MUSICAL = re.compile(r"^(friends of|live nation|facebook)\b|\blive (work|oak)\b|\bhall of fame\b")
+NIGHTLIFE_APART = 0.15
+
+
+def is_musical(name):
+    name = words(name)
+    return bool(MUSICAL.search(name)) and not NOT_MUSICAL.search(name)
+
+
+def same_night_spot(a, b):
+    """Whether two nearby names, by full_name, are one bar or venue."""
+    short, long = sorted(("".join(a), "".join(b)), key=len)
+    return short == long and bool(short) or len(short) >= 5 and long.startswith(short)
+
+
+# Grocery shops that OpenStreetMap's co-ops can be. The rest are gas stations, farm
+# suppliers and the like.
+COOP_SHOPS = {"supermarket", "greengrocer", "grocery", "health_food", "food", "organic", "farm"}
 
 
 # Names too common to show that two venues of different kinds are the same place.
