@@ -7,12 +7,11 @@ import { gunzipSync } from 'node:zlib'
 import { decodeColumns, encodeColumns } from '../src/columns.ts'
 import { buildGeometry, cellHex, cellNumber, origin } from '../src/geometry.ts'
 import { plan } from '../src/plan.ts'
-import { presets } from '../src/presets.ts'
+import { presets, startingPrefs } from '../src/presets.ts'
 import {
   aroundMiles,
   airportDefaults,
   calculate,
-  defaults,
   distanceLayers,
   farthestNeed,
   hide,
@@ -61,7 +60,7 @@ function same(a, b, name) {
 }
 const u16 = (buffer, j) => new Uint16Array(buffer, 2 * n * j, n)
 const settings = (change = {}) => ({
-  prefs: defaults(),
+  prefs: startingPrefs(),
   excluded: new Set(),
   urban: urbanDefaults(),
   airport: airportDefaults(),
@@ -221,8 +220,8 @@ test('deferred layers and the shared score are exact', () => {
   const scores = new Float32Array(packed('scores')[0].buffer)
   const mask = Uint8Array.from(county, (c) => c % 3)
   assert.deepEqual(
-    hide(scores, 18, mask),
-    calculate(g.floors, values, defaults(), mask),
+    hide(scores, 21, mask),
+    calculate(g.floors, values, startingPrefs(), mask),
   )
 })
 test('a distance Need by score keeps exactly the hexes within its miles', () => {
@@ -329,10 +328,10 @@ test('only the choices in use are downloaded', () => {
     'layer-7',
     'layer-8',
   ])
-  const double = defaults()
+  const double = startingPrefs()
   double[0].weight *= 2
   assert.ok(!plan(settings({ prefs: double })).files.includes('scores'))
-  const prefs = defaults()
+  const prefs = startingPrefs()
   prefs[0].required = true
   prefs[4].on = false
   assert.deepEqual(

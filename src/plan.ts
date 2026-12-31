@@ -1,9 +1,13 @@
-import { activePreset, presets, sameCities, type PresetKey } from './presets.ts'
 import {
-  baseWeight,
+  activePreset,
+  presets,
+  sameCities,
+  startingPrefs,
+  type PresetKey,
+} from './presets.ts'
+import {
   layerCount,
   livelyLayer,
-  startsOff,
   type airportDefaults,
   type Preference,
 } from './score.ts'
@@ -58,11 +62,12 @@ export function plan(s: Settings): Plan {
   for (const key of riskKeys)
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
   const preset = activePreset(s)
+  const starting = startingPrefs()
   const scored = prefs.every(
     (p, j) =>
       !p.required &&
-      p.on === !startsOff.includes(j) &&
-      (!p.on || p.weight === baseWeight),
+      p.on === starting[j].on &&
+      (!p.on || p.weight === starting[j].weight),
   )
   const own = preset?.settings().urban
   const usual = own ? sameCities(urban, own) : !avoidsCities(urban)

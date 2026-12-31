@@ -11,7 +11,12 @@ import {
   toSettings,
 } from '../src/choices.ts'
 import { countImpact } from '../src/impact.ts'
-import { activePreset, citiesFor, presets } from '../src/presets.ts'
+import {
+  activePreset,
+  citiesFor,
+  presets,
+  startingPrefs,
+} from '../src/presets.ts'
 import { urbanDefaults } from '../src/urban.ts'
 import {
   calculate,
@@ -19,6 +24,7 @@ import {
   livelyLayer,
   terrainLayer,
   topPlaces,
+  baseWeight,
   topWeight,
   townScores,
 } from '../src/score.ts'
@@ -78,7 +84,7 @@ test('a broken link falls back to safe settings', () => {
   )
   assert.deepEqual(decode(q, cities, states), {
     ...startingChoices(),
-    prefs: defaults().map((p, j) =>
+    prefs: startingPrefs().map((p, j) =>
       j === 6 ? { ...p, walkMinimum: undefined } : p,
     ),
     states: ['VT'],
@@ -102,11 +108,13 @@ test('town limits end a preset only while the lively layer is on', () => {
   const town = { ...startingChoices().town, spots: 20 }
   const mountain = presets.find((p) => p.key === 'town').settings()
   assert.equal(activePreset({ ...mountain, town }), undefined)
-  assert.equal(activePreset({ ...startingChoices(), town }).key, 'metroburb')
+  assert.equal(activePreset({ ...startingChoices(), town }).key, 'city')
 })
 test('custom starts with nothing on and no filters, and survives a link', () => {
   const c = trip(blankChoices())
   assert.ok(c.prefs.every((p) => !p.on && !p.required))
+  // Walkability counts double only in the preset that asks for it.
+  assert.ok(blankChoices().prefs.every((p) => p.weight === baseWeight))
   assert.deepEqual(activeFilters(c, cities, names), [])
   assert.equal(activePreset(c), undefined)
 })

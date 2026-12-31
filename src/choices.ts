@@ -12,6 +12,7 @@ import {
   type TownSettings,
 } from './lively.ts'
 import { narrowsTowns, type Settings } from './plan.ts'
+import { startingPrefs } from './presets.ts'
 import {
   airportDefaults,
   baseWeight,
@@ -49,7 +50,7 @@ export type Choices = {
   town: TownSettings
 }
 export const startingChoices = (): Choices => ({
-  prefs: defaults(),
+  prefs: startingPrefs(),
   states: [],
   urban: urbanDefaults(),
   airport: airportDefaults(),
@@ -172,7 +173,7 @@ const letters = (prefs: Preference[]) => prefs.map(letter).join('')
 export function encode(c: Choices, cities: City[]) {
   const q = new URLSearchParams()
   const prefs = letters(c.prefs)
-  if (prefs !== letters(defaults())) q.set('rank', prefs)
+  if (prefs !== letters(startingPrefs())) q.set('rank', prefs)
   const near = c.prefs.slice(0, distanceLayers)
   if (near.some((p, j) => p.required && needWithin(p, j) !== needMiles[j]))
     q.set('within', near.map(needWithin).join('.'))

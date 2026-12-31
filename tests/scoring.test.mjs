@@ -18,7 +18,7 @@ import {
   missesClimate,
   riskLevel,
 } from '../src/climate.ts'
-import { activePreset, presets } from '../src/presets.ts'
+import { activePreset, presets, startingPrefs } from '../src/presets.ts'
 import {
   detailsWith,
   rescore,
@@ -966,13 +966,13 @@ test('quiet surroundings is optional, inclusive and keeps other exclusions', () 
   assert.ok(densityAt(smallTowns, lookup('Hoboken', 'NJ')) > 10000)
   assert.ok(densityAt(smallTowns, lookup('Woodstock', 'NY')) <= 250)
 })
-test('Metroburb is the starting point and Mountain town surfaces small towns', () => {
+test('Walkable city is the starting point and Mountain town surfaces small towns', () => {
   const start = {
-    prefs: defaults(),
+    prefs: startingPrefs(),
     airport: airportDefaults(),
     quiet: quietDefaults(),
   }
-  assert.equal(activePreset(start).key, 'metroburb')
+  assert.equal(activePreset(start).key, 'city')
   assert.equal(start.prefs[terrainLayer].on, false)
   assert.equal(activePreset(preset('town')).key, 'town')
   start.prefs[0].required = true
@@ -981,9 +981,9 @@ test('Metroburb is the starting point and Mountain town surfaces small towns', (
   custom.quiet = { enabled: true, people: 250 }
   assert.equal(activePreset(custom), undefined)
 
-  const metro = run(preset('metroburb'))
+  const city = run(preset('city'))
   const town = run(preset('town'))
-  assert.equal(metro.count, n)
+  assert.equal(city.count, n)
   assert.ok(town.count > 0 && town.count < n / 2)
   // Hold the airport limit still, so this only grows if the scoring loosens.
   const nearer = run({

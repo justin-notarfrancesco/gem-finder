@@ -14,7 +14,7 @@ import { isStandard, type TownSettings } from './lively.ts'
 import { quietDefaults, type QuietSettings } from './towns.ts'
 import { avoidsCities, urbanDefaults, type UrbanSettings } from './urban.ts'
 
-export type PresetKey = 'metroburb' | 'town' | 'city' | 'trails' | 'suburb'
+export type PresetKey = 'city' | 'town' | 'trails' | 'suburb'
 export type PresetSettings = {
   prefs: Preference[]
   airport: ReturnType<typeof airportDefaults>
@@ -40,11 +40,11 @@ export const presets: {
   settings: () => PresetSettings
 }[] = [
   {
-    key: 'metroburb',
-    title: 'Metroburb',
-    note: 'Walkable, with shops, coffee and libraries nearby.',
+    key: 'city',
+    title: 'Walkable city',
+    note: 'Walkability first, with shops, gyms, coffee and libraries.',
     settings: () => ({
-      prefs: defaults(),
+      prefs: only([0, 1, 2, 3, 4, walkabilityLayer], walkabilityLayer),
       airport: airportDefaults(),
       quiet: quietDefaults(),
     }),
@@ -71,16 +71,6 @@ export const presets: {
     }),
   },
   {
-    key: 'city',
-    title: 'Walkable city',
-    note: 'Walkability first, with coffee, libraries and groceries.',
-    settings: () => ({
-      prefs: only([walkabilityLayer, 4, 3, 0], walkabilityLayer),
-      airport: airportDefaults(),
-      quiet: quietDefaults(),
-    }),
-  },
-  {
     key: 'trails',
     title: 'Trail country',
     note: 'Trails first, in hilly places with few neighbors.',
@@ -101,6 +91,9 @@ export const presets: {
     }),
   },
 ]
+
+// The site opens with the first preset.
+export const startingPrefs = () => presets[0].settings().prefs
 
 // Offered beside the presets, but it has no ready-made results to show.
 export const custom = {

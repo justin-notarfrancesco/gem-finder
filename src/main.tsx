@@ -268,7 +268,7 @@ function App({ g }: { g: Grid }) {
       finished
         ? g.results[finished]!
         : scored
-          ? hide(g.scores!, g.results.metroburb!.total, filtered)
+          ? hide(g.scores!, g.results[presets[0].key]!.total, filtered)
           : calculate(g.floors, values, drawn.prefs, filtered),
     [g, values, finished, scored, drawn.prefs, filtered],
   )

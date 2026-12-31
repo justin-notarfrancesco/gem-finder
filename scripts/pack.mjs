@@ -7,11 +7,10 @@ import { gunzipSync, gzip } from 'node:zlib'
 import { latLngToCell } from 'h3-js'
 import { encodeColumns } from '../src/columns.ts'
 import { cellNumber } from '../src/geometry.ts'
-import { presets } from '../src/presets.ts'
+import { presets, startingPrefs } from '../src/presets.ts'
 import {
   airportMask,
   calculate,
-  defaults,
   groupMiles,
   layerCount,
   milesApart,
@@ -237,7 +236,7 @@ for (let j = 0; j < layerCount; j++) {
 save(
   'scores.bin',
   encodeColumns([
-    new Uint32Array(calculate(floors, values, defaults()).scores.buffer),
+    new Uint32Array(calculate(floors, values, startingPrefs()).scores.buffer),
   ]),
 )
 saveJson('grid.json', {
