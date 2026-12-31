@@ -22,6 +22,10 @@ nwr["tourism"="gallery"]["name"]{BBOX};
 nwr["amenity"~"^(arts_centre|theatre|cinema|music_venue|marketplace)$"]["name"]{BBOX};
 nwr["craft"~"^(brewery|winery|distillery|cider)$"]["name"]{BBOX};
 """,
+    "museums-osm.json": f"""
+nwr["tourism"="museum"]["name"]{BBOX};
+nwr["shop"="gift"]["name"]{BBOX};
+""",
     "cafes-osm.json": f"""
 nwr["amenity"="cafe"]["name"]{BBOX};
 nwr["shop"="coffee"]["name"]{BBOX};

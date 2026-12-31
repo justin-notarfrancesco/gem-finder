@@ -6,10 +6,22 @@ import numpy as np
 import pyogrio
 import shapely as s
 from pyproj import Transformer
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from cafes import plain
 from grid import CACHE, OUT, read_shapes, sphere
+from indie import (
+    EXHIBITS,
+    EXHIBITS_APART,
+    SHARE_WORD,
+    full_name,
+    is_exhibit,
+    kind_of,
+    same_place,
+    share_word,
+)
 from libraries import part_of_library
 from metrics import chord, miles, normalize
 from places import VENUES
@@ -62,20 +74,9 @@ KIND = {
     "winery": "maker",
     "distillery": "maker",
     "cider": "maker",
+    "museum": "museum",
+    "gift": "gifts",
 }
-CHAINS = re.compile(
-    r"barnes (&|and) noble|books-a-million|half price books|^michaels|hobby lobby|joann"
-    r"|guitar center|\bamc\b|regal|cinemark|gamestop|blick|gnc|vitamin shoppe"
-    r"|starbuck|dunkin|tim horton|mcdonald|caribou|dutch bros|scooter.s|biggby|panera"
-    r"|7 brew|peet.s|krispy|einstein|barnie|hallmark|spencer.s|yankee candle"
-    r"|things remembered|marcus (theat|cinema)|cinepolis|showcase cinema|2nd (&|and) charles"
-    r"|follett|goodwill|edible arrangements|hickory farms|go! calendars|calendar club"
-    r"|brookstone|boxlunch|little green apple|harry (&|and) david|disney store|hobbytown"
-    r"|^f\.?y\.?e\.?$|papyrus|christmas tree shop|mardel|hastings ent|granite city food"
-    r"|ripley|guinness world|hollywood wax|wonderworks|ole smoky"
-    r"|^sprouts( farmers market.*)?$|^fresh thyme|^bomgaars|^earth fare|^natural grocers"
-    r"|^whole foods|^trader joe|^aldi\b|^lidl\b"
-)
 # The two sources often name or place one venue differently. Within this many miles,
 # matching kinds from different sources are one venue.
 SAME_VENUE = 0.03
@@ -99,19 +100,37 @@ def same_venue(a, b, close):
     return len(short) >= 5 and short in long or close and a[2] != b[2]
 
 
+def extra_exhibits(found, xyz, mapped):
+    """All but one building of each open-air museum."""
+    spots = np.array([i for i in range(mapped) if is_exhibit(*found[i][2:4])])
+    pairs = cKDTree(xyz[spots]).query_pairs(chord(EXHIBITS_APART), output_type="ndarray")
+    links = coo_matrix((np.ones(len(pairs)), pairs.T), shape=(len(spots),) * 2)
+    group = connected_components(links, directed=False)[1]
+    big = np.bincount(group)[group] >= EXHIBITS
+    first = np.zeros(len(spots), dtype=bool)
+    first[np.unique(group, return_index=True)[1]] = True
+    return spots[big & ~first]
+
+
 def independents():
     found = []
-    for el in json.loads((CACHE / "towns-osm.json").read_text())["elements"]:
+    elements = [
+        el
+        for name in ("towns-osm.json", "museums-osm.json")
+        for el in json.loads((CACHE / name).read_text())["elements"]
+    ]
+    # A place with tags from both queries is in both files.
+    for el in {(el["type"], el["id"]): el for el in elements}.values():
         tags, point = el["tags"], el.get("center", el)
-        kind = next(
-            (
-                KIND[tags[key]]
-                for key in ("shop", "tourism", "amenity", "craft")
-                if tags.get(key) in KIND
-            ),
-            None,
-        )
-        if kind and not CHAINS.search(tags["name"].lower()):
+        kinds = [
+            KIND[tags[key]]
+            for key in ("shop", "tourism", "amenity", "craft")
+            if tags.get(key) in KIND
+        ]
+        # A theater or gallery that is also tagged as a museum or gift shop is the former.
+        kind = min(kinds, key=("museum", "gifts").__contains__, default=None)
+        kind = kind and kind_of(tags["name"], kind)
+        if kind:
             found.append((point["lon"], point["lat"], tags["name"], kind))
     # The OSM query box includes parts of Canada, Mexico and the Caribbean.
     counties, _ = read_shapes("counties.zip")
@@ -124,20 +143,28 @@ def independents():
       where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65
       and title is not null order by confidence desc,lon,lat,title"""
     ).fetchall()
-    found += [
-        (*v[:3], VENUES[v[3]]) for v in venues if not CHAINS.search(v[2].lower())
-    ]
+    listed = [(*v[:3], kind_of(v[2], VENUES[v[3]])) for v in venues]
+    found += [v for v in listed if v[3]]
     xyz = sphere(np.array([v[:2] for v in found]))
     records = [
         (normalize(v[2]), v[3], i < mapped, v[3] == "books" and book_core(v[2]))
         for i, v in enumerate(found)
     ]
+    names = [full_name(v[2]) for v in found]
     # Libraries are a layer of their own, so they and their shops do not count here.
     keep = ~part_of_library(found)
+    keep[extra_exhibits(found, xyz, mapped)] = False
     for a, b in sorted(cKDTree(xyz).query_pairs(chord(0.1))):
-        close = np.linalg.norm(xyz[a] - xyz[b]) <= chord(SAME_VENUE)
-        if keep[a] and keep[b] and same_venue(records[a], records[b], close):
+        close = np.linalg.norm(xyz[a] - xyz[b]) <= chord(SAME_VENUE) and (
+            records[a][1] not in SHARE_WORD or share_word(names[a], names[b])
+        )
+        if not (keep[a] and keep[b]):
+            continue
+        if same_venue(records[a], records[b], close):
             keep[b] = False
+        elif records[a][1] != records[b][1] and same_place(names[a], names[b]):
+            # A place's own gift shop is part of the place.
+            keep[a if records[a][1] == "gifts" else b] = False
     kinds = np.array([v[3] for v in found])[keep]
     return np.array([v[:2] for v in found])[keep], xyz[keep], kinds
 

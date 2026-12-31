@@ -115,7 +115,8 @@ export default function About({ g, close }: { g: Grid; close: () => void }) {
         Indie towns looks for downtowns with a cluster of independent
         bookstores, galleries, museums, theaters, music and gift shops, markets,
         makers and similar spots. Cafés and libraries have their own preferences, so they
-        don’t count here, and neither do library-run bookstores. Cities count too. Use City size and distance
+        don’t count here, and neither do chains, college stores or library-run
+        bookstores. A place listed under two kinds counts once. Cities count too. Use City size and distance
         to keep them away, as the Mountain town preset does.
         A town’s strength averages two things: how many of these spots it has for
         its population and how many in all. That keeps tiny towns with a few
