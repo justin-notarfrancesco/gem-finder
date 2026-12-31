@@ -22,6 +22,12 @@ nwr["tourism"="gallery"]["name"]{BBOX};
 nwr["amenity"~"^(arts_centre|theatre|cinema|music_venue|marketplace)$"]["name"]{BBOX};
 nwr["craft"~"^(brewery|winery|distillery|cider)$"]["name"]{BBOX};
 """,
+    "cafes-osm.json": f"""
+nwr["amenity"="cafe"]["name"]{BBOX};
+nwr["shop"="coffee"]["name"]{BBOX};
+nwr["amenity"~"^(fast_food|restaurant)$"]["cuisine"~"coffee"]["name"]{BBOX};
+nwr["name"~"^(Dunkin|Starbucks)"]["amenity"]{BBOX};
+""",
 }
 
 

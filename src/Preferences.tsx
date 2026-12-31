@@ -45,7 +45,7 @@ export const descriptions = [
   'Distance to a Target.',
   'Distance to a Life Time, Equinox or similar gym.',
   'Distance to a library.',
-  'Distance to the nearest five coffee shops.',
+  'Distance to the nearest five cafés or coffee shops, chains included.',
   'How much the ground rises and falls.',
   'The EPA’s walkability index.',
   'Distance to a downtown full of independent shops, cafés and arts.',
@@ -63,7 +63,7 @@ function needText(j: number, cutoff: number) {
   if (j === hikingLayer) return 'Above average'
   if (j === terrainLayer) return 'Hillier than average'
   const [one, many] =
-    j === 3 ? ['library', 'libraries'] : ['coffee shop', 'coffee shops']
+    j === 3 ? ['library', 'libraries'] : ['café', 'cafés']
   return `${cutoff > 1 ? `${cutoff}+ ${many}` : `A ${one}`} within 5 mi`
 }
 

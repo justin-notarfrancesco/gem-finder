@@ -1,5 +1,6 @@
 """Deduplicate venues, measure great-circle distances and compute regional percentiles."""
 
+from cafes import cafes
 from directories import target_coordinates
 from collections import Counter
 import gzip, re, json
@@ -25,10 +26,10 @@ LAYERS = [
 # venues within five miles.
 DISTANCE = 3
 AMENITIES = 5
-# How many libraries and coffee shops earn full credit. Keep in step with
+# How many libraries and cafés earn full credit. Keep in step with
 # enoughVenues in src/score.ts.
 ENOUGH = np.array([1, 5])
-# A library or coffee shop earns full credit up to the first distance in miles, then
+# A library or café earns full credit up to the first distance in miles, then
 # less in a straight line to none at the second.
 VENUE_FADE = (2, 10)
 # Overture's lowest confidence for a record to count. Libraries go a little lower,
@@ -107,8 +108,6 @@ def clean(items, layer):
     xy = np.asarray([r[:2] for r in items])
     titles = [
         normalize(r[2])
-        .replace("starbuckscoffeecompany", "starbucks")
-        .replace("dunkindonuts", "dunkin")
         for r in items
     ]
     xyz = sphere(xy)
@@ -121,7 +120,7 @@ def clean(items, layer):
             titles[a] == titles[b]
             or layer >= DISTANCE
             and np.linalg.norm(xyz[a] - xyz[b])
-            < chord((45 if layer == 3 else 18) / 1609.344)
+            < chord(45 / 1609.344)
         ):
             keep[b] = False
     return xy[keep], [r[2] for r, k in zip(items, keep) if k]
@@ -142,7 +141,7 @@ def near_mapped(clubs):
 
 def inventory():
     data = json.loads((CACHE / "stores-osm.json").read_text())
-    places = [[], list(target_coordinates()), [], [], []]
+    places = [[], list(target_coordinates()), [], []]
     for el in data["elements"]:
         pt = el.get("center", el)
         title = el["tags"].get("brand") or el["tags"].get("name", "")
@@ -199,11 +198,6 @@ def inventory():
             ):
                 continue
             j = 3
-        elif category == "coffee_shop" or (
-            category == "cafe"
-            and re.search("coffee|espresso|roaster|starbucks|dunkin", title)
-        ):
-            j = 4
         else:
             continue
         places[j].append((x, y, name, conf))
@@ -220,7 +214,10 @@ def inventory():
         elif category in CLUB_CATEGORIES and club(name):
             places[2].append((x, y, club(name), conf))
     places[2] = near_mapped(places[2])
-    result = [clean(p, j) for j, p in enumerate(places)]
+    result = [clean(p, j) for j, p in enumerate(places[:4])]
+    # These arrive with duplicates already merged.
+    found = cafes()
+    result.append((np.array([v[:2] for v in found]), [v[2] for v in found]))
     print("Venues", [len(xy) for xy, _ in result])
     return result
 

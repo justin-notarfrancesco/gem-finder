@@ -42,7 +42,7 @@ export const presets: {
   {
     key: 'city',
     title: 'Walkable city',
-    note: 'Walkability first, with shops, gyms, coffee and libraries.',
+    note: 'Walkability first, with shops, gyms, cafés and libraries.',
     settings: () => ({
       prefs: only([0, 1, 2, 3, 4, walkabilityLayer], walkabilityLayer),
       airport: airportDefaults(),

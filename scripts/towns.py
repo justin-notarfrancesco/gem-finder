@@ -8,6 +8,7 @@ import shapely as s
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 
+from cafes import cafes
 from grid import CACHE, OUT, read_shapes, sphere
 from metrics import chord, miles, normalize
 from places import VENUES
@@ -115,13 +116,7 @@ def independents():
     found += [
         (*v[:3], VENUES[v[3]]) for v in venues if not CHAINS.search(v[2].lower())
     ]
-    cafes = duckdb.sql(
-        """select lon,lat,title from '.cache/poi-*.parquet'
-      where country='US' and coalesce(operating_status,'open')='open' and confidence>=0.65
-      and category in ('coffee_shop','cafe') and title is not null
-      order by confidence desc,lon,lat,title"""
-    ).fetchall()
-    found += [(*v, "café") for v in cafes if not CHAINS.search(v[2].lower())]
+    found += [(*v, "café") for v in cafes() if not CHAINS.search(v[2].lower())]
     xyz = sphere(np.array([v[:2] for v in found]))
     records = [(normalize(v[2]), v[3], i < mapped) for i, v in enumerate(found)]
     keep = np.ones(len(found), dtype=bool)

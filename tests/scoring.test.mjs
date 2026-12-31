@@ -204,7 +204,7 @@ test('all metrics finite, missing rules and monotone regional ranks', () => {
     }
   }
 })
-test('library and coffee scores fade with distance, and a must-have needs just one', () => {
+test('library and café scores fade with distance, and a must-have needs just one', () => {
   enoughVenues.forEach((enough, k) => {
     const j = distanceLayers + k
     let some = 0

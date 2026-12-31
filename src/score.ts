@@ -11,7 +11,7 @@ export const names = [
   'Target',
   'Athletic clubs',
   'Libraries',
-  'Coffee shops',
+  'Cafés',
   'Hilly terrain',
   'Walkability',
   'Indie towns',
@@ -20,7 +20,7 @@ export const names = [
 export const layerCount = names.length
 // The first layers measure distance to the nearest location, so lower is better.
 export const distanceLayers = 3
-// The next two look for venues nearby. These many libraries and coffee shops earn
+// The next two look for venues nearby. These many libraries and cafés earn
 // full credit, so a town with enough isn't outscored by a city with dozens. Each
 // counts fully up to the first distance in venueFade, then fades to nothing at the
 // second. Keep both in step with scripts/metrics.py.
