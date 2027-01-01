@@ -369,7 +369,7 @@ test('only the choices in use are downloaded', () => {
   assert.deepEqual(plan(settings(lake)).files, ['preset-lake'])
   assert.deepEqual(
     plan(settings({ ...lake, water: { ...lake.water, miles: 5 } })).files,
-    ['urban', 'shore-10000', 'density', 'layer-4', 'layer-7'],
+    ['urban', 'shore-10000', 'density', 'layer-4', 'layer-7', 'layer-8'],
   )
   const ohio = { excluded: new Set(['OH']) }
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])

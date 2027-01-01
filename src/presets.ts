@@ -78,9 +78,9 @@ export const presets: {
   {
     key: 'lake',
     title: 'Lake town',
-    note: 'Laid-back towns on a big lake, with cafés and an indie downtown.',
+    note: 'Laid-back towns on a big lake, with cafés, trails and an indie downtown.',
     settings: () => ({
-      prefs: only([4, livelyLayer]).map((p, j) => ({
+      prefs: only([4, livelyLayer, hikingLayer]).map((p, j) => ({
         ...p,
         required: j === livelyLayer,
       })),
