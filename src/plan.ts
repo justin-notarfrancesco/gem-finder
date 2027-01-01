@@ -56,9 +56,6 @@ export const narrowsTowns = ({ prefs, town }: Pick<Settings, 'prefs' | 'town'>) 
 export function plan(s: Settings): Plan {
   const { prefs, urban, airport, water, quiet, climate } = s
   const files: ColumnFile[] = []
-  if (water.enabled)
-    for (const type of water.types)
-      files.push(`shore-${type === 'inland' ? water.acres : type}`)
   for (const key of riskKeys)
     if (climate.avoid.includes(key)) files.push(`climate-${key}`)
   const preset = activePreset(s)
@@ -69,9 +66,11 @@ export function plan(s: Settings): Plan {
       p.on === starting[j].on &&
       (!p.on || p.weight === starting[j].weight),
   )
-  const own = preset?.settings().urban
+  const { urban: own, water: shore } = preset?.settings() ?? {}
   const usual = own ? sameCities(urban, own) : !avoidsCities(urban)
-  if (preset && usual && !files.length && !s.excluded.size)
+  // A preset about water is only active with its own water filter.
+  const dry = !water.enabled || !!shore
+  if (preset && usual && dry && !files.length && !s.excluded.size)
     return {
       preset: preset.key,
       scored,
@@ -80,6 +79,12 @@ export function plan(s: Settings): Plan {
       // Details need this to say why a place is hidden.
       later: own ? ['urban'] : [],
     }
+  if (water.enabled)
+    files.unshift(
+      ...water.types.map(
+        (type) => `shore-${type === 'inland' ? water.acres : type}` as const,
+      ),
+    )
   if (avoidsCities(urban)) files.unshift('urban')
   if (airport.enabled) files.push('airport')
   if (quiet.enabled) files.push('density')

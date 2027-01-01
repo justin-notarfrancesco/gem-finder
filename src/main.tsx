@@ -64,6 +64,7 @@ import {
   citiesFor,
   custom,
   presets,
+  waterFor,
   starts,
   type StartKey,
 } from './presets'
@@ -197,6 +198,7 @@ function App({ g }: { g: Grid }) {
       ...next,
       town: townDefaults(),
       urban: citiesFor(next, base.urban),
+      water: waterFor(next, base.water),
       // Keep chosen limits for the next time they are must-haves.
       prefs: next.prefs.map((p, j) => ({
         ...p,

@@ -31,7 +31,7 @@ import { climateDefaults } from '../src/climate.ts'
 import { townDefaults } from '../src/lively.ts'
 import { quietDefaults, quietMask } from '../src/towns.ts'
 import { exclusions, urbanDefaults } from '../src/urban.ts'
-import { waterDefaults } from '../src/water.ts'
+import { decodeWater, waterDefaults, waterMask } from '../src/water.ts'
 
 const read = (folder, name) =>
   readFileSync(new URL(`../${folder}/${name}`, import.meta.url))
@@ -138,8 +138,19 @@ test('ready-made presets show the same scores, order and count as scoring them',
   const [density] = packed('density')
   const areas = JSON.parse(new TextDecoder().decode(source('urban.bin')))
   const xy = new Float32Array(grid, 8 * n, 2 * n)
+  const shores = decodeWater(
+    source('water.bin'),
+    JSON.parse(read('data', 'water.json')),
+    n,
+  )
   presets.forEach(({ key, settings }, k) => {
-    const { prefs, airport, quiet, urban = urbanDefaults() } = settings()
+    const {
+      prefs,
+      airport,
+      quiet,
+      urban = urbanDefaults(),
+      water = waterDefaults(),
+    } = settings()
     const exact = calculate(
       g.floors,
       values,
@@ -147,7 +158,11 @@ test('ready-made presets show the same scores, order and count as scoring them',
       quietMask(
         density,
         quiet,
-        airportMask(tenths, airport, exclusions(areas, urban)),
+        waterMask(
+          shores,
+          water,
+          airportMask(tenths, airport, exclusions(areas, urban)),
+        ),
       ),
     )
     const { scores, ...rest } = exact
@@ -162,7 +177,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
         airportTenths: tenths,
         density,
         urban: areas,
-        water: {},
+        water: shores,
         climate: {},
       },
       {
@@ -171,7 +186,7 @@ test('ready-made presets show the same scores, order and count as scoring them',
         quiet,
         excluded: new Set(),
         urban,
-        water: waterDefaults(),
+        water,
         climate: climateDefaults(),
       },
     )
@@ -349,6 +364,12 @@ test('only the choices in use are downloaded', () => {
   const farther = { ...town.urban, distance: 10 }
   assert.ok(
     plan(settings({ ...town, urban: farther })).files.includes('layer-7'),
+  )
+  const lake = presets.find((p) => p.key === 'lake').settings()
+  assert.deepEqual(plan(settings(lake)).files, ['preset-lake'])
+  assert.deepEqual(
+    plan(settings({ ...lake, water: { ...lake.water, miles: 5 } })).files,
+    ['urban', 'shore-10000', 'density', 'layer-4', 'layer-7'],
   )
   const ohio = { excluded: new Set(['OH']) }
   assert.deepEqual(plan(settings(ohio)).files, ['scores'])

@@ -27,6 +27,7 @@ import { averagesAround } from './around.mjs'
 import { countImpact, needMasks } from '../src/impact.ts'
 import { none, quietMask } from '../src/towns.ts'
 import { exclusions } from '../src/urban.ts'
+import { decodeWater, waterDefaults, waterMask } from '../src/water.ts'
 
 const source = new URL('../data/', import.meta.url)
 const target = new URL('../public/data/', import.meta.url)
@@ -183,13 +184,20 @@ const townData = {
 // The opening view: hexes, place names and the finished map for the first preset.
 const floors = needFloors(raw, values)
 const urban = JSON.parse(new TextDecoder().decode(unzip('urban.bin')))
+const shores = decodeWater(unzip('water.bin'), json('water.json'), n)
 const results = presets.map(({ key, settings }) => {
-  const { prefs, airport, quiet, urban: avoid } = settings()
+  const {
+    prefs,
+    airport,
+    quiet,
+    urban: avoid,
+    water: near = waterDefaults(),
+  } = settings()
   const cities = avoid && exclusions(urban, avoid)
   const mask = quietMask(
     towns[2],
     quiet,
-    airportMask(airportTenths, airport, cities),
+    waterMask(shores, near, airportMask(airportTenths, airport, cities)),
   )
   const result = calculate(floors, values, prefs, mask)
   const byTown = townScores(result.scores, prefs, townData)
@@ -213,6 +221,7 @@ const results = presets.map(({ key, settings }) => {
     impact: countImpact([
       ['urban', cities],
       ['airport', airportMask(airportTenths, airport)],
+      ['water', waterMask(shores, near)],
       ['quiet', quietMask(towns[2], quiet)],
       ...needMasks(floors, values, prefs),
     ]),

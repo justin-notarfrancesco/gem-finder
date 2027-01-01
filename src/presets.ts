@@ -13,25 +13,35 @@ import {
 import { isStandard, type TownSettings } from './lively.ts'
 import { quietDefaults, type QuietSettings } from './towns.ts'
 import { avoidsCities, urbanDefaults, type UrbanSettings } from './urban.ts'
+import { waterDefaults, type WaterSettings } from './water.ts'
 
-export type PresetKey = 'city' | 'town' | 'trails' | 'suburb'
+export type PresetKey = 'city' | 'town' | 'lake' | 'trails' | 'suburb'
 export type PresetSettings = {
   prefs: Preference[]
   airport: ReturnType<typeof airportDefaults>
   quiet: QuietSettings
   // Only for a preset that needs cities kept away.
   urban?: UrbanSettings
+  // Only for a preset that is about water.
+  water?: WaterSettings
 }
 
-// Presets set what matters, the airport radius and the surroundings. States and
-// water are personal, so they stay as they are. So are cities to avoid, unless a
-// preset needs some and none are chosen.
+// Presets set what matters, the airport radius and the surroundings. States are
+// personal, so they stay as they are. So is water, unless a preset is about it, and
+// cities to avoid, unless a preset needs some and none are chosen.
 const only = (layers: number[], most?: number) =>
   defaults().map((p, j) => ({
     ...p,
     on: layers.includes(j),
     weight: j === most ? topWeight : p.weight,
   }))
+
+const awayFromCities = (): UrbanSettings => ({
+  ...urbanDefaults(),
+  mode: 'population',
+  threshold: 100000,
+  distance: 5,
+})
 
 export const presets: {
   key: PresetKey
@@ -62,11 +72,27 @@ export const presets: {
       airport: { enabled: true, miles: 120 },
       // A density limit here would hide the towns themselves.
       quiet: quietDefaults(),
-      urban: {
-        ...urbanDefaults(),
-        mode: 'population',
-        threshold: 100000,
-        distance: 5,
+      urban: awayFromCities(),
+    }),
+  },
+  {
+    key: 'lake',
+    title: 'Lake town',
+    note: 'Laid-back towns on a big lake, with cafés and an indie downtown.',
+    settings: () => ({
+      prefs: only([4, livelyLayer]).map((p, j) => ({
+        ...p,
+        required: j === livelyLayer,
+      })),
+      airport: airportDefaults(),
+      quiet: { enabled: true, people: 1000 },
+      urban: awayFromCities(),
+      water: {
+        ...waterDefaults(),
+        enabled: true,
+        miles: 2,
+        acres: 10000,
+        types: ['inland'],
       },
     }),
   },
@@ -123,11 +149,31 @@ export function citiesFor(next: PresetSettings, current: UrbanSettings) {
     : current
 }
 
+// Whether two water filters that are on show the same places.
+const sameWater = (a: WaterSettings, b?: WaterSettings) =>
+  !!b &&
+  a.enabled &&
+  b.enabled &&
+  a.miles === b.miles &&
+  a.types.length === b.types.length &&
+  a.types.every((type) => b.types.includes(type)) &&
+  (!a.types.includes('inland') || a.acres === b.acres)
+
+// The water filter after picking a preset. One about water brings its own, which
+// leaves with it. Any other choice stays.
+export function waterFor(next: PresetSettings, current: WaterSettings) {
+  if (next.water) return next.water
+  return presets.some(({ settings }) => sameWater(current, settings().water))
+    ? waterDefaults()
+    : current
+}
+
 export function activePreset({
   prefs,
   airport,
   quiet,
   urban,
+  water,
   town,
 }: PresetSettings & { town?: TownSettings }) {
   // Presets that use the lively layer use it as it comes.
@@ -135,6 +181,7 @@ export function activePreset({
   return presets.find(({ settings }) => {
     const s = settings()
     if (s.urban && !(urban && avoidsCities(urban))) return false
+    if (s.water && !(water && sameWater(water, s.water))) return false
     return (
       prefs.every(
         (p, j) =>

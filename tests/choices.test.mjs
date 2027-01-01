@@ -16,8 +16,10 @@ import {
   citiesFor,
   presets,
   startingPrefs,
+  waterFor,
 } from '../src/presets.ts'
 import { urbanDefaults } from '../src/urban.ts'
+import { waterDefaults } from '../src/water.ts'
 import {
   calculate,
   defaults,
@@ -104,6 +106,24 @@ test('Mountain town keeps cities away without replacing a city choice', () => {
   const own = { ...urbanDefaults(), mode: 'population', threshold: 1000000 }
   assert.equal(citiesFor(town, own), own)
   assert.equal(citiesFor(settings('city'), own), own)
+})
+test('Lake town brings its own water, which leaves with it', () => {
+  const settings = (key) => presets.find((p) => p.key === key).settings()
+  const lake = settings('lake')
+  const own = { enabled: true, miles: 20, acres: 5000, types: ['ocean'] }
+  assert.deepEqual(waterFor(lake, own), lake.water)
+  assert.equal(activePreset(lake).key, 'lake')
+  for (const water of [
+    own,
+    waterDefaults(),
+    { ...lake.water, miles: 5 },
+    { ...lake.water, acres: 5000 },
+  ])
+    assert.equal(activePreset({ ...lake, water }), undefined)
+  assert.deepEqual(waterFor(settings('town'), lake.water), waterDefaults())
+  assert.equal(waterFor(settings('town'), own), own)
+  // Both presets keep the same cities away, so that filter carries over.
+  assert.equal(citiesFor(settings('town'), lake.urban), lake.urban)
 })
 test('town limits end a preset only while the lively layer is on', () => {
   const town = { ...startingChoices().town, spots: 20 }
